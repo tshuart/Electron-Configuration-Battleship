@@ -1,0 +1,2778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Electron Configuration Battleship</title>
+<meta name="description" content="Battleship played on the periodic table. Call your shots as electron configurations.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Public+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ==================================================================
+   ELECTRON CONFIGURATION BATTLESHIP
+   Single-file edition. No server, no accounts, nothing leaves this device.
+
+   Visual direction: a spectrograph plate. Every accent hue is a line from
+   the hydrogen Balmer series -- 656 nm red, 486 nm cyan, 434 nm blue,
+   410 nm violet -- so the palette is the thing the game is about.
+   ================================================================== */
+
+:root {
+  --plate:#0d1017; --plate-2:#12161f; --panel:#171c28; --panel-2:#1e2432;
+  --rule:#2a3244; --rule-soft:#212836;
+  --ink:#e9edf6; --ink-dim:#96a1b8; --ink-faint:#626d86;
+  --h-alpha:#f2545b;  /* 656nm  hit        */
+  --h-beta:#45d6e6;   /* 486nm  your fleet */
+  --h-gamma:#7f9cff;  /* 434nm  f block    */
+  --h-delta:#a37bff;  /* 410nm  sunk       */
+  --amber:#f2b34a;    /*        confirming */
+  --dead:#39425a;
+  --cell:44px; --gap:3px; --radius:2px;
+  --display:'Space Grotesk',system-ui,sans-serif;
+  --body:'Public Sans',system-ui,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--plate);color:var(--ink);
+  font-family:var(--body);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:repeating-linear-gradient(90deg,rgba(255,255,255,.014) 0 1px,transparent 1px 4px),
+             radial-gradient(ellipse at 50% -20%,rgba(69,214,230,.07),transparent 65%)}
+.wrap{position:relative;z-index:1;max-width:1240px;margin:0 auto;padding:0 18px 64px}
+
+h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;letter-spacing:-.01em}
+h1{font-size:1.4rem} h2{font-size:1.05rem} h3{font-size:.9rem}
+.eyebrow{font-family:var(--mono);font-size:.68rem;letter-spacing:.18em;
+  text-transform:uppercase;color:var(--ink-faint)}
+.cfg{font-family:var(--mono);font-weight:500}
+.dim{color:var(--ink-dim)} .faint{color:var(--ink-faint)} .tiny{font-size:.8rem}
+a{color:var(--h-beta)}
+
+/* ---------- header ---------- */
+header.bar{position:relative;z-index:1;border-bottom:1px solid var(--rule);
+  background:linear-gradient(180deg,var(--plate-2),var(--plate))}
+.bar-in{max-width:1240px;margin:0 auto;padding:14px 18px 12px;display:flex;
+  align-items:baseline;gap:18px;flex-wrap:wrap}
+.mark{font-family:var(--display);font-weight:700;font-size:1.02rem}
+.mark span{color:var(--h-beta)}
+.spectrum{height:3px;width:100%;opacity:.9;background:linear-gradient(90deg,
+  transparent 0 6%,var(--h-delta) 6% 6.6%,transparent 6.6% 17%,
+  var(--h-gamma) 17% 17.8%,transparent 17.8% 38%,
+  var(--h-beta) 38% 39.2%,transparent 39.2% 72%,
+  var(--h-alpha) 72% 74%,transparent 74% 100%)}
+.bar-meta{margin-left:auto;display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+.bar-meta b{font-family:var(--mono);letter-spacing:.1em;font-weight:600}
+
+/* ---------- panels, buttons, fields ---------- */
+.panel{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px}
+.panel+.panel{margin-top:14px}
+.panel-head{display:flex;align-items:baseline;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.panel-head .eyebrow{margin-left:auto}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.stack{display:grid;gap:10px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+label.field{display:grid;gap:5px}
+label.field>span{font-family:var(--mono);font-size:.68rem;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--ink-faint)}
+input[type=text],select{width:100%;background:var(--plate);border:1px solid var(--rule);
+  border-radius:var(--radius);color:var(--ink);font-family:var(--body);font-size:.95rem;padding:9px 11px}
+input.mono{font-family:var(--mono);letter-spacing:.04em}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--h-beta);outline-offset:1px}
+button{font-family:var(--display);font-weight:600;font-size:.86rem;background:var(--panel-2);
+  color:var(--ink);border:1px solid var(--rule);border-radius:var(--radius);padding:9px 15px;
+  cursor:pointer;transition:border-color .12s,background .12s,color .12s}
+button:hover:not(:disabled){border-color:var(--h-beta);color:#fff}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.primary{background:var(--h-beta);border-color:var(--h-beta);color:#071016}
+button.primary:hover:not(:disabled){background:#6ae4f2;color:#071016}
+button.ghost{background:transparent}
+button.danger{color:var(--h-alpha);border-color:rgba(242,84,91,.4)}
+button.tiny-btn{padding:5px 9px;font-size:.74rem}
+.checks{display:grid;gap:8px}
+.check{display:flex;gap:9px;align-items:flex-start;font-size:.88rem}
+.check input{margin-top:3px;accent-color:var(--h-beta)}
+.seg{display:flex;border:1px solid var(--rule);border-radius:var(--radius);overflow:hidden}
+.seg button{flex:1;border:none;border-radius:0;background:transparent;padding:8px 6px;
+  font-size:.78rem;color:var(--ink-dim)}
+.seg button+button{border-left:1px solid var(--rule)}
+.seg button.on{background:rgba(69,214,230,.16);color:var(--h-beta)}
+.seg .glyph{font-family:var(--mono);font-size:.95rem;display:block;line-height:1.1}
+.note{border-left:2px solid var(--rule);padding-left:11px;font-size:.85rem;color:var(--ink-dim)}
+.msg{border-radius:var(--radius);padding:10px 12px;font-size:.89rem;border:1px solid var(--rule);
+  background:var(--panel-2)}
+.msg.bad{border-color:rgba(242,84,91,.45);color:#ffc4c7;background:rgba(242,84,91,.09)}
+.msg.good{border-color:rgba(69,214,230,.4);color:#bff2f8;background:rgba(69,214,230,.08)}
+.msg.warn{border-color:rgba(242,179,74,.45);color:#ffe0ad;background:rgba(242,179,74,.09)}
+.msg:empty{display:none}
+
+/* ---------- home ---------- */
+.hero{padding:40px 0 26px}
+.hero h1{font-size:clamp(1.7rem,4.4vw,2.6rem);line-height:1.06;max-width:20ch}
+.hero p{max-width:58ch;color:var(--ink-dim);margin:14px 0 0}
+.hero .lines{display:flex;gap:5px;margin-bottom:20px;align-items:flex-end;height:34px}
+.hero .lines i{display:block;width:2px}
+.modecard{text-align:left;display:block;width:100%;padding:16px;background:var(--panel);
+  border:1px solid var(--rule)}
+.modecard:hover{border-color:var(--h-beta)}
+.modecard b{display:block;font-family:var(--display);font-size:1rem;margin-bottom:5px;color:var(--ink)}
+.modecard span{display:block;font-family:var(--body);font-weight:400;font-size:.84rem;
+  color:var(--ink-dim);line-height:1.45}
+.rules{columns:2;column-gap:26px;font-size:.89rem;color:var(--ink-dim);padding-left:20px}
+.rules li{margin-bottom:9px;break-inside:avoid}
+.rules b{color:var(--ink);font-weight:600}
+
+/* ---------- periodic table ---------- */
+.tablewrap{overflow-x:auto;padding-bottom:6px}
+.ptable{display:grid;grid-template-columns:22px repeat(18,var(--cell));
+  grid-auto-rows:var(--cell);gap:var(--gap);width:max-content}
+.ptable .axis{font-family:var(--mono);font-size:.6rem;color:var(--ink-faint);
+  display:flex;align-items:center;justify-content:center}
+.ptable .axis.top{height:16px}
+.fdiv{align-self:center;border-top:1px dashed var(--rule);height:0}
+.axis.fnote{flex-direction:column;align-items:flex-start;justify-content:center;
+  padding-left:3px;font-size:.56rem;line-height:1.2;overflow:hidden}
+.axis.fnote b{font-family:var(--mono);font-size:.78rem;font-weight:600;color:var(--h-gamma)}
+.cell{position:relative;border:1px solid var(--rule-soft);border-radius:var(--radius);
+  background:var(--plate-2);display:flex;flex-direction:column;align-items:center;
+  justify-content:center;line-height:1;overflow:hidden}
+.cell .sym{font-family:var(--display);font-weight:600;font-size:calc(var(--cell)*.34)}
+.cell .z{font-family:var(--mono);font-size:calc(var(--cell)*.19);color:var(--ink-faint);margin-top:2px}
+.cell.b-s{background:rgba(242,179,74,.07);border-color:rgba(242,179,74,.22)}
+.cell.b-p{background:rgba(69,214,230,.06);border-color:rgba(69,214,230,.2)}
+.cell.b-d{background:rgba(163,123,255,.06);border-color:rgba(163,123,255,.2)}
+.cell.b-f{background:rgba(127,156,255,.07);border-color:rgba(127,156,255,.22)}
+.cell.noble{box-shadow:inset 0 2px 0 rgba(233,237,246,.28)}
+.cell.clickable{cursor:pointer}
+.cell.clickable:hover{border-color:var(--h-beta)}
+.cell.ghost{border-color:var(--h-beta);background:rgba(69,214,230,.22)}
+.cell.ghost-bad{border-color:var(--h-alpha);background:rgba(242,84,91,.18)}
+.cell.ship{border-color:var(--h-beta);background:rgba(69,214,230,.2)}
+.cell.ship .sym{color:#cdf6fb}
+.cell.miss{background:var(--plate);border-color:var(--rule-soft)}
+.cell.miss .sym,.cell.miss .z{color:var(--dead)}
+.cell.miss::after{content:'';position:absolute;left:50%;top:50%;width:5px;height:5px;
+  margin:-2.5px 0 0 -2.5px;border-radius:50%;background:var(--dead)}
+.cell.hit{border-color:var(--h-alpha);background:rgba(242,84,91,.24)}
+.cell.hit .sym{color:#ffd0d2}
+.cell.hit::before{content:'';position:absolute;left:0;right:0;top:50%;height:2px;
+  transform:translateY(-1px);background:var(--h-alpha);box-shadow:0 0 9px 1px rgba(242,84,91,.75)}
+.cell.sunk{border-color:var(--h-delta);background:rgba(163,123,255,.2)}
+.cell.sunk::before{content:'';position:absolute;left:0;right:0;top:50%;height:2px;
+  transform:translateY(-1px);background:var(--h-delta);box-shadow:0 0 9px 1px rgba(163,123,255,.7)}
+.cell.sunk .sym{color:#e2d5ff}
+.cell.unconfirmed{border-color:var(--amber);background:rgba(242,179,74,.14)}
+.cell.unconfirmed .sym{color:#ffe4b3}
+.cell.unconfirmed::after{content:'?';position:absolute;right:3px;top:1px;
+  font-family:var(--mono);font-size:calc(var(--cell)*.22);color:var(--amber)}
+.cell.pending{border-color:var(--amber);box-shadow:0 0 0 2px rgba(242,179,74,.45)}
+.cell.target{animation:flash .45s ease-out 2}
+@keyframes flash{0%,100%{box-shadow:none}50%{box-shadow:0 0 0 2px var(--amber)}}
+.cell.blind .sym,.cell.blind .z{visibility:hidden}
+.cell.blind::after{content:''}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.74rem;color:var(--ink-faint);
+  margin-top:10px;font-family:var(--mono)}
+.legend i{display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:1px;vertical-align:-1px}
+
+/* ---------- hull silhouettes ---------- */
+.hull{position:relative;pointer-events:none;z-index:3;margin:1px;
+  border:1.6px solid var(--h-beta);background:rgba(69,214,230,.09)}
+.hull.h{border-radius:3px 60% 60% 3px/3px 50% 50% 3px}
+.hull.v{border-radius:3px 3px 60% 60%/3px 3px 50% 50%}
+.hull i{position:absolute;background:rgba(69,214,230,.55)}
+.hull.h i{left:8%;right:16%;bottom:15%;height:1.5px}
+.hull.v i{top:8%;bottom:16%;right:15%;width:1.5px}
+.hull b{position:absolute;border:1.5px solid rgba(69,214,230,.85);border-radius:1px;
+  background:rgba(69,214,230,.2)}
+.hull.h b{left:7%;top:62%;width:13%;height:22%}
+.hull.v b{top:7%;left:62%;height:13%;width:22%}
+.hull.sunkhull{border-color:var(--h-delta);background:rgba(163,123,255,.14)}
+.hull.sunkhull i{background:rgba(163,123,255,.6)}
+.hull.sunkhull b{border-color:rgba(163,123,255,.8);background:rgba(163,123,255,.25)}
+.hull.hithull{border-color:var(--amber)}
+.hull.ghosthull{border-style:dashed;background:rgba(69,214,230,.2)}
+.hull.badhull{border-color:var(--h-alpha);border-style:dashed;background:rgba(242,84,91,.16)}
+.hull.badhull i,.hull.badhull b{display:none}
+
+/* ---------- fleet list ---------- */
+.fleetlist{display:grid;gap:11px}
+.ship{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:baseline;
+  padding:8px 10px;border:1px solid var(--rule-soft);border-radius:var(--radius);background:var(--plate-2)}
+.ship.selectable{cursor:pointer}
+.ship.selectable:hover{border-color:var(--h-beta)}
+.ship.active{border-color:var(--h-beta);background:rgba(69,214,230,.09)}
+.ship .nm{font-family:var(--display);font-weight:600;font-size:.84rem}
+.ship .sz{font-family:var(--mono);font-size:.7rem;color:var(--ink-faint)}
+.band{grid-column:1/-1;display:flex;gap:2px;margin-top:6px;padding:2px;
+  border:1px solid var(--rule);border-radius:2px 12px 12px 2px/2px 60% 60% 2px;
+  background:rgba(255,255,255,.02)}
+.band s{flex:1;height:8px;border-radius:1px;background:rgba(233,237,246,.09);
+  border:1px solid var(--rule-soft);text-decoration:none}
+.band s:last-child{border-radius:1px 8px 8px 1px/1px 60% 60% 1px}
+.band s.lit{background:var(--h-alpha);border-color:var(--h-alpha);box-shadow:0 0 7px rgba(242,84,91,.6)}
+.band s.placed{background:rgba(69,214,230,.55);border-color:var(--h-beta)}
+.ship.sunk{opacity:.66;border-color:rgba(163,123,255,.4)}
+.ship.sunk .band{border-color:rgba(163,123,255,.45)}
+.ship.sunk .band s{background:var(--h-delta);border-color:var(--h-delta);box-shadow:none}
+.ship.sunk .nm{text-decoration:line-through;text-decoration-color:var(--h-delta)}
+
+/* ---------- fire bar ---------- */
+.firebar{border:1px solid var(--rule);border-radius:var(--radius);background:var(--panel-2);padding:14px}
+.firebar.mine{border-color:var(--h-beta);box-shadow:0 0 0 1px rgba(69,214,230,.2)}
+.firebar.confirm{border-color:var(--amber);box-shadow:0 0 0 1px rgba(242,179,74,.22)}
+.firebar .prompt{font-family:var(--display);font-weight:600;font-size:.95rem;margin-bottom:3px}
+.firebar .sub{font-size:.84rem;color:var(--ink-dim);margin-bottom:11px}
+.firerow{display:flex;gap:8px}
+.firerow input{flex:1;font-family:var(--mono);font-size:1.05rem}
+.reads{font-family:var(--mono);font-size:.95rem;color:var(--h-beta);min-height:1.3em;margin-top:8px}
+.pad{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}
+.pad button{font-family:var(--mono);font-weight:500;font-size:.72rem;padding:4px 7px}
+.pad .sep{width:1px;background:var(--rule);margin:2px 4px}
+
+/* ---------- log, call sheet ---------- */
+.log{display:grid;max-height:240px;overflow-y:auto}
+.log div{font-size:.84rem;color:var(--ink-dim);padding:6px 0 6px 11px;border-left:2px solid var(--rule)}
+.log div:first-child{color:var(--ink);border-left-color:var(--h-beta)}
+.sheetbar{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}
+.sheetbar button{font-family:var(--mono);font-size:.68rem;letter-spacing:.08em;
+  padding:4px 8px;text-transform:uppercase}
+.sheetbar button.on{border-color:var(--h-beta);color:var(--h-beta);background:rgba(69,214,230,.1)}
+.calls{max-height:320px;overflow-y:auto}
+table.calls-t{width:100%;border-collapse:collapse;font-size:.82rem}
+table.calls-t th{position:sticky;top:0;background:var(--panel);text-align:left;
+  font-family:var(--mono);font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--ink-faint);border-bottom:1px solid var(--rule);padding:5px 8px 5px 0;z-index:1}
+table.calls-t td{padding:6px 8px 6px 0;border-bottom:1px solid var(--rule-soft);vertical-align:top}
+table.calls-t td.call{font-family:var(--mono);color:var(--ink);white-space:nowrap}
+table.calls-t td.el{color:var(--ink-dim);white-space:nowrap}
+.ans{font-family:var(--mono);font-size:.76rem;color:var(--amber)}
+.tag{font-family:var(--mono);font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;
+  border:1px solid var(--rule);border-radius:999px;padding:1px 7px;white-space:nowrap}
+.tag.hit{border-color:var(--h-alpha);color:var(--h-alpha)}
+.tag.sunk{border-color:var(--h-delta);color:var(--h-delta)}
+.tag.miss{border-color:var(--dead);color:var(--ink-faint)}
+.tag.void,.tag.contact{border-color:var(--amber);color:var(--amber)}
+.tag.ambiguous,.tag.unreadable{border-color:rgba(242,84,91,.45);color:#ff9ea3}
+.callempty{color:var(--ink-faint);font-size:.85rem;padding:8px 0}
+
+/* ---------- layout ---------- */
+.play{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;align-items:start}
+.turnstrip{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--rule);
+  border-left:3px solid var(--rule);background:var(--panel);padding:10px 14px;
+  border-radius:var(--radius);margin-bottom:14px}
+.turnstrip.mine{border-left-color:var(--h-beta)}
+.turnstrip.theirs{border-left-color:var(--dead)}
+.turnstrip.confirm{border-left-color:var(--amber)}
+.turnstrip .who{font-family:var(--display);font-weight:600}
+.turnstrip .stat{margin-left:auto;font-family:var(--mono);font-size:.74rem;color:var(--ink-faint)}
+.scoreline{display:flex;gap:18px;font-family:var(--mono);font-size:.74rem;
+  color:var(--ink-faint);flex-wrap:wrap}
+.scoreline b{color:var(--ink);font-weight:600}
+footer.foot{margin-top:30px;padding-top:14px;border-top:1px solid var(--rule-soft)}
+.hidden{display:none !important}
+
+/* ---------- pass-and-play curtain ---------- */
+.curtain{position:fixed;inset:0;z-index:50;background:rgba(6,8,13,.97);
+  display:flex;align-items:center;justify-content:center;text-align:center;padding:24px}
+.curtain-in{max-width:38ch}
+.curtain h2{font-size:1.6rem;margin-bottom:10px}
+.curtain p{color:var(--ink-dim);margin:0 0 22px}
+
+/* ---------- drill ---------- */
+.drillcard{text-align:center;padding:28px 18px}
+.drillcard .sym{font-family:var(--display);font-weight:700;font-size:4.2rem;line-height:1}
+.drillcard .nm{font-family:var(--display);font-size:1.1rem;color:var(--ink-dim)}
+.drillcard .z{font-family:var(--mono);font-size:.8rem;color:var(--ink-faint);margin-top:4px}
+.streak{font-family:var(--mono);font-size:.75rem;color:var(--ink-faint)}
+
+/* ---------- print: scoresheet only, on white ---------- */
+@media print{
+  body::before,header.bar,.noprint{display:none !important}
+  body{background:#fff;color:#111}
+  .wrap{max-width:100%;padding:0}
+  .panel{border:1px solid #bbb;background:#fff;page-break-inside:avoid}
+  .printonly{display:block !important}
+  table.calls-t th{background:#fff;color:#333;border-bottom:1px solid #999}
+  table.calls-t td{border-bottom:1px solid #ddd;color:#111}
+  table.calls-t td.el{color:#444}
+  .calls{max-height:none;overflow:visible}
+  .tag{border-color:#999;color:#333}
+  .scoreline,.scoreline b,.dim,.faint{color:#333}
+  h1,h2,h3{color:#000}
+  .ans{color:#666}
+}
+.printonly{display:none}
+
+@media (max-width:1000px){
+  .play{grid-template-columns:1fr}
+  .grid2,.grid3{grid-template-columns:1fr}
+  :root{--cell:38px}
+}
+@media (max-width:620px){
+  :root{--cell:31px;--gap:2px}
+  .rules{columns:1}
+  .wrap{padding:0 12px 48px}
+  .panel{padding:14px}
+  .axis.fnote{font-size:.46rem}
+  .axis.fnote b{font-size:.64rem}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+</style>
+</head>
+<body>
+
+<header class="bar noprint">
+  <div class="spectrum"></div>
+  <div class="bar-in">
+    <div class="mark">ELECTRON CONFIGURATION <span>BATTLESHIP</span></div>
+    <div class="bar-meta" id="barMeta"></div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ================= HOME ================= -->
+<section id="scHome">
+  <div class="hero">
+    <div class="lines" id="heroLines"></div>
+    <h1>Every square is an element. Every shot is a configuration.</h1>
+    <p>Ships hide on the periodic table. You cannot call a coordinate &mdash; you call the
+       electron configuration of the square you want, and you only keep the hit if you can
+       spell the whole thing out.</p>
+  </div>
+
+  <div class="grid2" style="margin-bottom:14px">
+    <button class="modecard" data-mode="solo">
+      <b>Play the computer</b>
+      <span>One student, one device. Three difficulty settings. The computer announces its
+        own calls in proper notation, so you read configurations even on defense.</span>
+    </button>
+    <button class="modecard" data-mode="pass">
+      <b>Two players, one device</b>
+      <span>Partners share a Chromebook and pass it back and forth. A cover screen drops
+        between turns so nobody peeks at the other fleet.</span>
+    </button>
+    <button class="modecard" data-mode="across">
+      <b>Two devices, calls out loud</b>
+      <span>Partners sit apart, each on their own device, and shout their calls across the
+        table the way you would with paper. Each device referees its own fleet.</span>
+    </button>
+    <button class="modecard" data-mode="drill">
+      <b>Notation warm-up</b>
+      <span>No ships. The app names an element, you write the configuration. Tracks a streak
+        and a score &mdash; good for bell work, early finishers, or a sub day.</span>
+    </button>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>How a turn works</h2><span class="eyebrow">Rules</span></div>
+    <ol class="rules">
+      <li><b>Deploy.</b> Place your ships. Each one runs across a row or down a column and
+          cannot cross the empty gaps in the table.</li>
+      <li><b>Call a square.</b> Type enough of a configuration to name exactly one element.
+          <span class="cfg">3s&sup2;3p&#8308;</span> is sulfur, <span class="cfg">4s&sup1;</span>
+          is potassium, <span class="cfg">3d&#8309;4s&sup1;</span> is chromium.</li>
+      <li><b>Ambiguity is on you.</b> A call that fits more than one element is refused and you
+          try again. No shot is spent, but your partner is waiting.</li>
+      <li><b>Confirm the hit.</b> Contact is not enough. Write the complete configuration or the
+          noble-gas shorthand. Two tries.</li>
+      <li><b>Fail to confirm and the hit is void.</b> The square turns amber and stays open. Come
+          back for it once you have the notation right.</li>
+      <li><b>Win</b> by sinking the other fleet.</li>
+    </ol>
+    <div class="note" style="margin-top:14px">
+      Plain digits are fine &mdash; <span class="cfg">1s2 2s2 2p6</span> reads the same as
+      <span class="cfg">1s&sup2;2s&sup2;2p&#8310;</span>, and spaces are optional. For the twenty
+      exception elements, either the measured configuration or the Aufbau prediction is accepted,
+      and the game tells you which one you wrote.
+    </div>
+  </div>
+
+  <footer class="foot row">
+    <span class="tiny faint">Electron Configuration Battleship &middot; runs entirely on this
+      device &middot; nothing is uploaded</span>
+    <button class="ghost tiny-btn" id="btnHowTo" style="margin-left:auto">Teacher notes</button>
+  </footer>
+</section>
+
+<!-- ================= SETUP ================= -->
+<section id="scSetup" class="hidden">
+  <div class="hero" style="padding:28px 0 18px">
+    <h1 id="setupTitle">Match settings</h1>
+    <p id="setupSub"></p>
+  </div>
+  <div class="grid2">
+    <div class="panel">
+      <div class="panel-head"><h2>Board and fleet</h2></div>
+      <div class="stack">
+        <label class="field"><span>Board</span>
+          <select id="optBoard">
+            <option value="36">Periods 1&ndash;4 &mdash; hydrogen through krypton</option>
+            <option value="54" selected>Periods 1&ndash;5 &mdash; hydrogen through xenon</option>
+            <option value="86">Periods 1&ndash;6 &mdash; through radon, adds the 4f row</option>
+            <option value="118">All 7 periods &mdash; through oganesson, both f rows</option>
+          </select>
+        </label>
+        <label class="field"><span>Fleet</span>
+          <select id="optFleet">
+            <option value="auto" selected>Match the board size</option>
+            <option value="standard">Four ships &mdash; 5, 4, 3, 2</option>
+            <option value="full">Six ships &mdash; 5, 4, 4, 3, 3, 2</option>
+          </select>
+        </label>
+        <div class="note tiny" id="boardNote"></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Rules</h2></div>
+      <div class="stack">
+        <label class="field"><span>Confirming a hit</span>
+          <select id="optConfirm">
+            <option value="either" selected>Complete or noble-gas &mdash; student's choice</option>
+            <option value="noble">Noble-gas shorthand only</option>
+            <option value="full">Complete configuration only</option>
+          </select>
+        </label>
+        <label class="field hidden" id="wrapDiff"><span>Computer skill</span>
+          <select id="optDiff">
+            <option value="rookie">Rookie &mdash; fires at random</option>
+            <option value="chemist" selected>Chemist &mdash; hunts once it lands a hit</option>
+            <option value="nobel">Nobel &mdash; hunts and reasons about where ships still fit</option>
+          </select>
+        </label>
+        <div class="checks">
+          <label class="check"><input type="checkbox" id="optExtra" checked>
+            <span>A confirmed hit earns another shot</span></label>
+          <label class="check"><input type="checkbox" id="optBlind">
+            <span>Blind targeting &mdash; hide symbols and atomic numbers on the target table,
+              leaving only position</span></label>
+          <label class="check"><input type="checkbox" id="optSkipConfirm">
+            <span>Skip the confirmation step &mdash; a hit counts as soon as the square is
+              named. Easier; use it the first day.</span></label>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="panel" id="namesPanel">
+    <div class="panel-head"><h2>Names</h2><span class="eyebrow">For the scoresheet</span></div>
+    <div class="grid2">
+      <label class="field"><span id="lblName1">Player 1</span>
+        <input type="text" id="optName1" maxlength="24" placeholder="Last name, first initial"></label>
+      <label class="field" id="wrapName2"><span>Player 2</span>
+        <input type="text" id="optName2" maxlength="24" placeholder="Last name, first initial"></label>
+    </div>
+  </div>
+  <div class="row" style="margin-top:14px">
+    <button class="primary" id="btnSetupGo">Continue</button>
+    <button class="ghost" id="btnSetupBack">Back</button>
+  </div>
+  <div class="msg bad" id="setupMsg" style="margin-top:12px"></div>
+</section>
+
+<!-- ================= DEPLOY ================= -->
+<section id="scDeploy" class="hidden">
+  <div class="turnstrip">
+    <span class="who" id="deployStatus">Deploy your fleet</span>
+    <span class="dim tiny" id="deployHint">Pick a ship, then click a square</span>
+    <span class="stat" id="deployMeta"></span>
+  </div>
+  <div class="play">
+    <div class="panel">
+      <div class="panel-head"><h2>Your table</h2><span class="eyebrow" id="deployRange"></span></div>
+      <div class="tablewrap"><div class="ptable" id="deployTable"></div></div>
+      <div class="legend">
+        <span><i style="background:rgba(242,179,74,.5)"></i>s-block</span>
+        <span><i style="background:rgba(69,214,230,.5)"></i>p-block</span>
+        <span><i style="background:rgba(163,123,255,.5)"></i>d-block</span>
+        <span id="legendF" class="hidden"><i style="background:rgba(127,156,255,.6)"></i>f-block</span>
+      </div>
+      <div class="msg bad" id="deployMsg" style="margin-top:12px"></div>
+    </div>
+    <div>
+      <div class="panel">
+        <div class="panel-head"><h2>Fleet</h2></div>
+        <div class="fleetlist" id="deployFleet"></div>
+        <div class="eyebrow" style="margin:14px 0 6px">Orientation &mdash; press R to flip</div>
+        <div class="seg" id="segOrient">
+          <button data-orient="h" class="on"><span class="glyph">&harr;</span>Across a row</button>
+          <button data-orient="v"><span class="glyph">&varr;</span>Down a column</button>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button id="btnScatter">Scatter</button>
+          <button class="ghost" id="btnClearFleet">Clear</button>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button class="primary" id="btnDeployDone" style="width:100%">Lock in fleet</button>
+        </div>
+        <div class="note tiny" style="margin-top:10px">Click a square to drop the stern there.
+          If the ship will not fit running forward, it anchors backward from your click.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= PLAY ================= -->
+<section id="scPlay" class="hidden">
+  <div class="turnstrip" id="playStrip">
+    <span class="who" id="playWho">&mdash;</span>
+    <span class="dim tiny" id="playSub"></span>
+    <span class="stat" id="playMeta"></span>
+  </div>
+  <div class="play">
+    <div>
+      <div class="panel">
+        <div class="panel-head"><h2>Target table</h2><span class="eyebrow" id="targetOwner"></span></div>
+        <div class="tablewrap"><div class="ptable" id="targetTable"></div></div>
+        <div class="legend">
+          <span><i style="background:var(--h-alpha)"></i>hit</span>
+          <span><i style="background:var(--h-delta)"></i>sunk</span>
+          <span><i style="background:var(--amber)"></i>void &mdash; open again</span>
+          <span><i style="background:var(--dead)"></i>miss</span>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="firebar" id="firebar">
+          <div class="prompt" id="firePrompt">Waiting</div>
+          <div class="sub" id="fireSub"></div>
+          <div class="firerow">
+            <input type="text" id="fireInput" class="mono" autocomplete="off" spellcheck="false"
+                   placeholder="3s2 3p4">
+            <button class="primary" id="btnFire">Call it</button>
+          </div>
+          <div class="reads" id="fireReads"></div>
+          <div class="pad" id="firePad"></div>
+        </div>
+        <div class="msg" id="fireMsg" style="margin-top:12px"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Your table</h2><span class="eyebrow">Incoming</span></div>
+        <div class="tablewrap"><div class="ptable" id="myTable"></div></div>
+      </div>
+    </div>
+    <div>
+      <div class="panel">
+        <div class="panel-head"><h2 id="oppFleetTitle">Enemy fleet</h2></div>
+        <div class="fleetlist" id="oppFleet"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Your fleet</h2></div>
+        <div class="fleetlist" id="myFleet"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Call sheet</h2><span class="eyebrow" id="callCount"></span></div>
+        <div class="sheetbar" id="callFilter">
+          <button data-f="all" class="on">All</button>
+          <button data-f="hit">Hits</button>
+          <button data-f="miss">Misses</button>
+          <button data-f="void">Void</button>
+          <button data-f="bad">Refused</button>
+        </div>
+        <div class="calls" id="callSheet"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Log</h2></div>
+        <div class="log" id="playLog"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Your numbers</h2></div>
+        <div class="scoreline" id="playStats"></div>
+        <div class="row" style="margin-top:14px">
+          <button class="danger tiny-btn" id="btnQuit">End match</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ACROSS THE ROOM ================= -->
+<section id="scAcross" class="hidden">
+  <div class="turnstrip">
+    <span class="who" id="acrossWho">Calls out loud</span>
+    <span class="dim tiny">Say your call across the table. Type what you hear back.</span>
+    <span class="stat" id="acrossMeta"></span>
+  </div>
+  <div class="grid2">
+    <div>
+      <div class="panel">
+        <div class="panel-head"><h2>Calls you make</h2><span class="eyebrow">Your turn</span></div>
+        <div class="stack">
+          <div class="firerow">
+            <input type="text" id="outInput" class="mono" autocomplete="off" spellcheck="false"
+                   placeholder="3s2 3p4">
+            <button class="primary" id="btnOutCheck">Check</button>
+          </div>
+          <div class="reads" id="outReads"></div>
+          <div class="msg" id="outMsg"></div>
+          <div class="row hidden" id="outVerdict">
+            <span class="tiny dim">Your partner says&hellip;</span>
+            <button id="btnOutHit" style="margin-left:auto">Hit</button>
+            <button id="btnOutMiss">Miss</button>
+          </div>
+        </div>
+        <div class="tablewrap" style="margin-top:14px"><div class="ptable" id="outTable"></div></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Call sheet</h2><span class="eyebrow" id="acrossCount"></span></div>
+        <div class="calls" id="acrossSheet"></div>
+      </div>
+    </div>
+    <div>
+      <div class="panel">
+        <div class="panel-head"><h2>Calls against you</h2><span class="eyebrow">Their turn</span></div>
+        <div class="stack">
+          <div class="firerow">
+            <input type="text" id="inInput" class="mono" autocomplete="off" spellcheck="false"
+                   placeholder="what your partner called">
+            <button class="primary" id="btnInCheck">Answer</button>
+          </div>
+          <div class="reads" id="inReads"></div>
+          <div class="msg" id="inMsg"></div>
+        </div>
+        <div class="tablewrap" style="margin-top:14px"><div class="ptable" id="inTable"></div></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Your fleet</h2></div>
+        <div class="fleetlist" id="acrossFleet"></div>
+        <div class="row" style="margin-top:14px">
+          <button class="danger tiny-btn" id="btnAcrossQuit">End match</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= DRILL ================= -->
+<section id="scDrill" class="hidden">
+  <div class="turnstrip">
+    <span class="who">Notation warm-up</span>
+    <span class="dim tiny" id="drillSub"></span>
+    <span class="stat" id="drillMeta"></span>
+  </div>
+  <div class="grid2">
+    <div class="panel">
+      <div class="drillcard">
+        <div class="sym" id="drillSym">&mdash;</div>
+        <div class="nm" id="drillName"></div>
+        <div class="z" id="drillZ"></div>
+      </div>
+      <div class="firerow">
+        <input type="text" id="drillInput" class="mono" autocomplete="off" spellcheck="false"
+               placeholder="write the configuration">
+        <button class="primary" id="btnDrillGo">Check</button>
+      </div>
+      <div class="reads" id="drillReads"></div>
+      <div class="pad" id="drillPad"></div>
+      <div class="msg" id="drillMsg" style="margin-top:12px"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="ghost tiny-btn" id="btnDrillSkip">Skip</button>
+        <button class="ghost tiny-btn" id="btnDrillQuit" style="margin-left:auto">Done</button>
+      </div>
+    </div>
+    <div>
+      <div class="panel">
+        <div class="panel-head"><h2>Settings</h2></div>
+        <div class="stack">
+          <label class="field"><span>Range</span>
+            <select id="drillRange">
+              <option value="36">Hydrogen through krypton</option>
+              <option value="54" selected>Hydrogen through xenon</option>
+              <option value="86">Hydrogen through radon</option>
+              <option value="118">All 118</option>
+            </select>
+          </label>
+          <label class="field"><span>Answer form</span>
+            <select id="drillForm">
+              <option value="either" selected>Complete or noble-gas</option>
+              <option value="noble">Noble-gas shorthand only</option>
+              <option value="full">Complete configuration only</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Score</h2></div>
+        <div class="scoreline" id="drillScore"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Missed</h2></div>
+        <div class="calls" id="drillMissed"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= RESULT ================= -->
+<section id="scOver" class="hidden">
+  <div class="hero" style="padding:30px 0 18px">
+    <div class="lines noprint" id="overLines"></div>
+    <h1 id="overTitle">Match over</h1>
+    <p id="overSub"></p>
+  </div>
+  <div class="printonly" style="margin-bottom:14px">
+    <div class="row"><span>Name: ______________________________</span>
+      <span style="margin-left:24px">Class period: ________</span>
+      <span style="margin-left:24px">Date: ______________</span></div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2 id="overWho">Scoresheet</h2><span class="eyebrow" id="overMeta"></span></div>
+    <div class="scoreline" id="overStats" style="font-size:.9rem"></div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>Every call, in order</h2></div>
+    <div class="calls" id="overCalls" style="max-height:none"></div>
+  </div>
+  <div class="panel noprint">
+    <div class="panel-head"><h2>Final boards</h2></div>
+    <div class="grid2">
+      <div><h3 class="dim" style="margin-bottom:8px">Your fleet</h3>
+        <div class="tablewrap"><div class="ptable" id="overMine"></div></div></div>
+      <div><h3 class="dim" style="margin-bottom:8px">Their fleet</h3>
+        <div class="tablewrap"><div class="ptable" id="overTheirs"></div></div></div>
+    </div>
+  </div>
+  <div class="row noprint" style="margin-top:14px">
+    <button class="primary" id="btnPrint">Print this scoresheet</button>
+    <button id="btnAgain">Play again</button>
+    <button class="ghost" id="btnOverHome">Main menu</button>
+  </div>
+</section>
+
+<!-- ================= TEACHER NOTES ================= -->
+<section id="scNotes" class="hidden">
+  <div class="hero" style="padding:28px 0 14px">
+    <h1>Teacher notes</h1>
+    <p>Everything you need to run this tomorrow.</p>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>Running it</h2></div>
+    <ul class="rules" style="columns:1;max-width:80ch">
+      <li><b>No setup, no accounts.</b> This is one file. Open it in Chrome, Edge, Safari, or
+        Firefox. It works with the wifi off. Nothing is uploaded and no student data is stored
+        anywhere but the device in front of them.</li>
+      <li><b>Posting it to students.</b> Attach the file in Google Classroom or Canvas as a
+        download, or drop it in a shared drive folder. Students open it and play. If you would
+        rather have a link, the included setup note shows how to host it yourself in about five
+        minutes.</li>
+      <li><b>Pairs on one Chromebook</b> is the smoothest setup: choose <i>Two players, one
+        device</i> and a cover screen handles the handoff.</li>
+      <li><b>Grading.</b> The end screen prints as a one-page scoresheet with every call the
+        student made, the element it named, and whether it landed. The <i>Refused</i> and
+        <i>Void</i> counts separate a notation problem from a filling-order problem.</li>
+    </ul>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>Choosing a board</h2></div>
+    <ul class="rules" style="columns:1;max-width:80ch">
+      <li><b>Periods 1&ndash;4</b> for a first day. Chromium and copper are the only exceptions
+        in range, and 14 ship squares on 36 makes for a fast game.</li>
+      <li><b>Periods 1&ndash;5</b> is the everyday board and matches most first-year chemistry
+        units.</li>
+      <li><b>Periods 1&ndash;6 and all 7</b> bring in the f block as one or two rows below the
+        table. Those rows are detached, so a ship cannot run from barium down into lanthanum.</li>
+      <li><b>Blind targeting</b> hides the symbols on the target table. Students have to reason
+        from period and group to a configuration with no crutch. Save it for review week.</li>
+      <li><b>Skip the confirmation step</b> makes a hit count as soon as the square is named.
+        Turn it on for a first exposure, off once they are fluent.</li>
+    </ul>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>What the game accepts</h2></div>
+    <div class="stack">
+      <div>Plain digits and superscripts are equivalent and spaces are optional. All of these
+        call sulfur: <span class="cfg">3p4</span>, <span class="cfg">3s2 3p4</span>,
+        <span class="cfg">3s&sup2;3p&#8308;</span>, <span class="cfg">[Ne]3s2 3p4</span>,
+        <span class="cfg">1s2 2s2 2p6 3s2 3p4</span>.</div>
+      <div>A call has to point at exactly one element. On the H&ndash;Xe board only six
+        single-term calls are ambiguous, and every one sits on an exception element, so the
+        friction lands where the chemistry is interesting.</div>
+      <div>For the twenty exception elements both the measured configuration and the Aufbau
+        prediction are accepted. The game says which one the student wrote and shows the other.</div>
+      <div class="note">Lutetium and lawrencium sit in group 3, so each f row is fourteen squares
+        wide &mdash; the same count an f sublevel holds. That follows the Aufbau prediction the
+        students are computing. If your wall chart shows a 57&ndash;71 placeholder instead,
+        mention it once; no configuration changes either way.</div>
+    </div>
+  </div>
+  <div class="row" style="margin-top:14px">
+    <button class="ghost" id="btnNotesBack">Back</button>
+  </div>
+</section>
+
+</div>
+
+<div id="curtainHost"></div>
+<script>
+/* ==================================================================
+   PART 1 -- THE ELEMENT ENGINE
+   Configurations are generated from the Aufbau rule plus a table of the
+   twenty measured exceptions. There is no answer key to look up: the
+   algorithm in here is the same one the students are learning.
+   ================================================================== */
+
+var CAP = { s: 2, p: 6, d: 10, f: 14 };
+var L_RANK = { s: 0, p: 1, d: 2, f: 3 };
+
+var FILL_ORDER = ['1s','2s','2p','3s','3p','4s','3d','4p','5s','4d','5p',
+                  '6s','4f','5d','6p','7s','5f','6d','7p'];
+
+var NOBLE_GASES = [
+  { z: 2, sym: 'He' }, { z: 10, sym: 'Ne' }, { z: 18, sym: 'Ar' },
+  { z: 36, sym: 'Kr' }, { z: 54, sym: 'Xe' }, { z: 86, sym: 'Rn' },
+  { z: 118, sym: 'Og' }
+];
+
+/* "Symbol Name", indexed by atomic number minus one. */
+var ELEMENT_DATA = ('H Hydrogen,He Helium,Li Lithium,Be Beryllium,B Boron,C Carbon,'
++ 'N Nitrogen,O Oxygen,F Fluorine,Ne Neon,Na Sodium,Mg Magnesium,Al Aluminum,'
++ 'Si Silicon,P Phosphorus,S Sulfur,Cl Chlorine,Ar Argon,K Potassium,Ca Calcium,'
++ 'Sc Scandium,Ti Titanium,V Vanadium,Cr Chromium,Mn Manganese,Fe Iron,Co Cobalt,'
++ 'Ni Nickel,Cu Copper,Zn Zinc,Ga Gallium,Ge Germanium,As Arsenic,Se Selenium,'
++ 'Br Bromine,Kr Krypton,Rb Rubidium,Sr Strontium,Y Yttrium,Zr Zirconium,Nb Niobium,'
++ 'Mo Molybdenum,Tc Technetium,Ru Ruthenium,Rh Rhodium,Pd Palladium,Ag Silver,'
++ 'Cd Cadmium,In Indium,Sn Tin,Sb Antimony,Te Tellurium,I Iodine,Xe Xenon,'
++ 'Cs Cesium,Ba Barium,La Lanthanum,Ce Cerium,Pr Praseodymium,Nd Neodymium,'
++ 'Pm Promethium,Sm Samarium,Eu Europium,Gd Gadolinium,Tb Terbium,Dy Dysprosium,'
++ 'Ho Holmium,Er Erbium,Tm Thulium,Yb Ytterbium,Lu Lutetium,Hf Hafnium,Ta Tantalum,'
++ 'W Tungsten,Re Rhenium,Os Osmium,Ir Iridium,Pt Platinum,Au Gold,Hg Mercury,'
++ 'Tl Thallium,Pb Lead,Bi Bismuth,Po Polonium,At Astatine,Rn Radon,Fr Francium,'
++ 'Ra Radium,Ac Actinium,Th Thorium,Pa Protactinium,U Uranium,Np Neptunium,'
++ 'Pu Plutonium,Am Americium,Cm Curium,Bk Berkelium,Cf Californium,Es Einsteinium,'
++ 'Fm Fermium,Md Mendelevium,No Nobelium,Lr Lawrencium,Rf Rutherfordium,Db Dubnium,'
++ 'Sg Seaborgium,Bh Bohrium,Hs Hassium,Mt Meitnerium,Ds Darmstadtium,Rg Roentgenium,'
++ 'Cn Copernicium,Nh Nihonium,Fl Flerovium,Mc Moscovium,Lv Livermorium,Ts Tennessine,'
++ 'Og Oganesson').split(',');
+
+/**
+ * Elements whose measured configuration breaks the Aufbau prediction.
+ * A zero removes that sublevel. Both forms are playable; the game says which
+ * one the student wrote and shows the other.
+ * Nothing past Z=103 is listed, because those configurations are predictions too.
+ */
+var EXCEPTIONS = {
+  24:{'3d':5,'4s':1},   29:{'3d':10,'4s':1},  41:{'4d':4,'5s':1},
+  42:{'4d':5,'5s':1},   44:{'4d':7,'5s':1},   45:{'4d':8,'5s':1},
+  46:{'4d':10,'5s':0},  47:{'4d':10,'5s':1},  57:{'4f':0,'5d':1},
+  58:{'4f':1,'5d':1},   64:{'4f':7,'5d':1},   78:{'5d':9,'6s':1},
+  79:{'5d':10,'6s':1},  89:{'5f':0,'6d':1},   90:{'5f':0,'6d':2},
+  91:{'5f':2,'6d':1},   92:{'5f':3,'6d':1},   93:{'5f':4,'6d':1},
+  96:{'5f':7,'6d':1},   103:{'5f':14,'6d':0,'7p':1}
+};
+
+var SUPS = ['\u2070','\u00b9','\u00b2','\u00b3','\u2074',
+            '\u2075','\u2076','\u2077','\u2078','\u2079'];
+
+/* ---------------- table geometry ----------------
+   18 columns wide. Rows 9 and 10 are the 4f and 5f strips that hang below
+   the main body, detached from it. Lu and Lr sit in group 3, which is where
+   the Aufbau prediction puts them, so each f strip is 14 squares wide. */
+
+function tablePos(z) {
+  if (z === 1) return { row:1, col:1 };
+  if (z === 2) return { row:1, col:18 };
+  if (z <= 4) return { row:2, col:z-2 };
+  if (z <= 10) return { row:2, col:z+8 };
+  if (z <= 12) return { row:3, col:z-10 };
+  if (z <= 18) return { row:3, col:z };
+  if (z <= 36) return { row:4, col:z-18 };
+  if (z <= 54) return { row:5, col:z-36 };
+  if (z <= 56) return { row:6, col:z-54 };
+  if (z <= 70) return { row:9, col:z-53 };
+  if (z <= 86) return { row:6, col:z-68 };
+  if (z <= 88) return { row:7, col:z-86 };
+  if (z <= 102) return { row:10, col:z-85 };
+  return { row:7, col:z-100 };
+}
+function isFootnote(row) { return row >= 9; }
+function footnoteRows(maxZ) { return { f4: maxZ >= 57, f5: maxZ >= 89 }; }
+
+function blockOf(z) {
+  if (z === 2) return 's';
+  var p = tablePos(z);
+  if (isFootnote(p.row)) return 'f';
+  if (p.col <= 2) return 's';
+  if (p.col <= 12) return 'd';
+  return 'p';
+}
+function groupOf(z) {
+  var p = tablePos(z);
+  return isFootnote(p.row) ? null : p.col;
+}
+function periodOf(z) {
+  var p = tablePos(z);
+  if (p.row === 9) return 6;
+  if (p.row === 10) return 7;
+  return p.row;
+}
+
+/* ---------------- configurations ---------------- */
+
+function aufbauOcc(z) {
+  var occ = {}, left = z;
+  for (var i = 0; i < FILL_ORDER.length && left > 0; i++) {
+    var k = FILL_ORDER[i], put = Math.min(CAP[k.charAt(1)], left);
+    occ[k] = put; left -= put;
+  }
+  return occ;
+}
+function actualOcc(z) {
+  var occ = aufbauOcc(z), ex = EXCEPTIONS[z];
+  if (ex) {
+    Object.keys(ex).forEach(function (k) { occ[k] = ex[k]; });
+    Object.keys(occ).forEach(function (k) { if (!occ[k]) delete occ[k]; });
+  }
+  return occ;
+}
+function occElectrons(occ) {
+  return Object.keys(occ).reduce(function (s, k) { return s + occ[k]; }, 0);
+}
+function copyOcc(occ) {
+  var o = {}; Object.keys(occ).forEach(function (k) { o[k] = occ[k]; }); return o;
+}
+function sameOcc(a, b) {
+  var ka = Object.keys(a).filter(function (k) { return a[k] > 0; });
+  var kb = Object.keys(b).filter(function (k) { return b[k] > 0; });
+  if (ka.length !== kb.length) return false;
+  for (var i = 0; i < ka.length; i++) if (a[ka[i]] !== b[ka[i]]) return false;
+  return true;
+}
+function nOrderTokens(occ) {
+  return Object.keys(occ).sort(function (a, b) {
+    var na = +a.charAt(0), nb = +b.charAt(0);
+    return na !== nb ? na - nb : L_RANK[a.charAt(1)] - L_RANK[b.charAt(1)];
+  }).map(function (k) { return { n:+k.charAt(0), l:k.charAt(1), e:occ[k] }; });
+}
+function fillTokens(occ) {
+  var out = [];
+  FILL_ORDER.forEach(function (k) {
+    if (occ[k]) out.push({ n:+k.charAt(0), l:k.charAt(1), e:occ[k] });
+  });
+  return out;
+}
+function nobleCoreFor(z) {
+  var core = null;
+  NOBLE_GASES.forEach(function (g) { if (g.z < z) core = g; });
+  return core;
+}
+function outerOcc(occ, z) {
+  var core = nobleCoreFor(z);
+  if (!core) return copyOcc(occ);
+  var c = actualOcc(core.z), out = {};
+  Object.keys(occ).forEach(function (k) {
+    var d = occ[k] - (c[k] || 0);
+    if (d > 0) out[k] = d;
+  });
+  return out;
+}
+function sup(n) {
+  return String(n).split('').map(function (d) { return SUPS[+d] || d; }).join('');
+}
+function tokensPretty(t) {
+  return t.map(function (x) { return x.n + x.l + sup(x.e); }).join('');
+}
+function fullString(occ) { return tokensPretty(nOrderTokens(occ)); }
+function nobleString(occ, z) {
+  var core = nobleCoreFor(z);
+  var tail = tokensPretty(nOrderTokens(outerOcc(occ, z)));
+  return core ? '[' + core.sym + ']' + tail : tail;
+}
+
+/* ---------------- the element table ---------------- */
+
+var ELEMENTS = ELEMENT_DATA.map(function (entry, i) {
+  var z = i + 1;
+  var bits = entry.split(' ');
+  var pos = tablePos(z);
+  var actual = actualOcc(z), predicted = aufbauOcc(z);
+  var isEx = !!EXCEPTIONS[z];
+  var variants = [mkVariant(actual, z, 'actual')];
+  if (isEx) variants.push(mkVariant(predicted, z, 'predicted'));
+  return {
+    z: z, sym: bits[0], name: bits[1],
+    row: pos.row, col: pos.col,
+    group: groupOf(z), period: periodOf(z), block: blockOf(z),
+    isException: isEx,
+    full: fullString(actual),
+    noble: nobleString(actual, z),
+    predictedFull: isEx ? fullString(predicted) : null,
+    predictedNoble: isEx ? nobleString(predicted, z) : null,
+    variants: variants
+  };
+});
+
+function mkVariant(occ, z, kind) {
+  return { kind:kind, occ:occ, nTokens:nOrderTokens(occ),
+           fTokens:fillTokens(occ), outer:outerOcc(occ, z) };
+}
+
+var EL_BY_Z = {}, EL_BY_RC = {};
+ELEMENTS.forEach(function (e) {
+  EL_BY_Z[e.z] = e;
+  EL_BY_RC[e.row + ':' + e.col] = e.z;
+});
+
+function elementsUpTo(maxZ) {
+  return ELEMENTS.filter(function (e) { return e.z <= maxZ; });
+}
+function rangeLabel(maxZ) { return 'H\u2013' + EL_BY_Z[maxZ].sym; }
+function boardLabel(maxZ) {
+  var p = { 36:4, 54:5, 86:6, 118:7 }[maxZ] || 5;
+  return 'Periods 1\u2013' + p + ' \u00b7 ' + rangeLabel(maxZ);
+}
+function lastPeriodOn(maxZ) {
+  var last = 1;
+  ELEMENTS.forEach(function (e) {
+    if (e.z <= maxZ && !isFootnote(e.row) && e.row > last) last = e.row;
+  });
+  return last;
+}
+
+/* ---------------- reading what a student typed ---------------- */
+
+function normalizeInput(raw) {
+  if (raw == null) return '';
+  var s = String(raw);
+  s = s.replace(/[\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079]/g,
+    function (m) { return String(SUPS.indexOf(m)); });
+  s = s.toLowerCase();
+  s = s.replace(/[({]\s*([a-z]{1,2})\s*[)}]/g, '[$1]');
+  return s.replace(/[\s\u00a0_^*.,;:'"+\-\u2013\u2014]/g, '');
+}
+
+/**
+ * "[Ar]3d5 4s1" becomes { core:{z:18,sym:'Ar'}, tokens:[{n:3,l:'d',e:5},...] }.
+ * Copes with missing exponents, two-digit exponents, and no spaces at all.
+ */
+function parseConfig(raw) {
+  var s = normalizeInput(raw);
+  if (!s) return { ok:false, error:'Type a configuration first.' };
+
+  var core = null;
+  var m = s.match(/^\[([a-z]{1,2})\]/);
+  if (m) {
+    var found = null;
+    NOBLE_GASES.forEach(function (g) { if (g.sym.toLowerCase() === m[1]) found = g; });
+    if (!found) {
+      var shown = m[1].charAt(0).toUpperCase() + m[1].slice(1);
+      return { ok:false, error:'[' + shown + '] is not a noble-gas core. Use [He], [Ne], [Ar], [Kr], [Xe], or [Rn].' };
+    }
+    core = found;
+    s = s.slice(m[0].length);
+  }
+
+  var tokens = [], i = 0;
+  while (i < s.length) {
+    var c = s.charAt(i);
+    if (!/[1-7]/.test(c)) {
+      return { ok:false, error:'Could not read "' + String(raw).trim() +
+        '". Configurations look like 3s2 3p4, 3s\u00b23p\u2074, or [Ne]3s\u00b23p\u2074.' };
+    }
+    var n = +c; i++;
+    var l = s.charAt(i);
+    if (!/[spdf]/.test(l)) {
+      return { ok:false, error:'Expected s, p, d, or f after the ' + n + '.' };
+    }
+    i++;
+    if (L_RANK[l] >= n) {
+      return { ok:false, error:'There is no ' + n + l + ' sublevel. The lowest ' + l +
+        ' sublevel is ' + (L_RANK[l] + 1) + l + '.' };
+    }
+    var digits = '';
+    while (digits.length < 2 && /[0-9]/.test(s.charAt(i))) { digits += s.charAt(i); i++; }
+    var e;
+    if (digits === '') e = 1;
+    else if (digits.length === 2) {
+      var two = +digits;
+      if (two >= 1 && two <= CAP[l]) e = two;
+      else { e = +digits.charAt(0); i--; }
+    } else e = +digits;
+    if (e < 1 || e > CAP[l]) {
+      return { ok:false, error:n + l + ' holds at most ' + CAP[l] + ' electrons.' };
+    }
+    var dupe = false;
+    tokens.forEach(function (t) { if (t.n === n && t.l === l) dupe = true; });
+    if (dupe) return { ok:false, error:'You listed ' + n + l + ' twice.' };
+    tokens.push({ n:n, l:l, e:e });
+  }
+  if (!tokens.length && !core) return { ok:false, error:'Type a configuration first.' };
+  return { ok:true, core:core, tokens:tokens };
+}
+
+function tokensToOcc(tokens) {
+  var occ = {};
+  tokens.forEach(function (t) { occ[t.n + t.l] = t.e; });
+  return occ;
+}
+function endsWith(list, suffix) {
+  if (!suffix.length || suffix.length > list.length) return false;
+  var off = list.length - suffix.length;
+  for (var i = 0; i < suffix.length; i++) {
+    var a = list[off + i], b = suffix[i];
+    if (a.n !== b.n || a.l !== b.l || a.e !== b.e) return false;
+  }
+  return true;
+}
+
+/**
+ * Which single element does a call point at? Accepted, in priority order:
+ *   1  the valence set outside the noble-gas core   4s2, 3d5 4s1, 4f7 6s2
+ *   2  the tail of the standard configuration       3p4, 3s2 3p4
+ *   3  the tail of the diagonal-rule filling order  3d2 for titanium
+ *   4  a noble-gas core plus the rest               [Xe]4f14 5d10 6s2
+ *   5  the complete configuration                   1s2 2s2 2p6 3s2 3p4
+ */
+function resolveTarget(raw, maxZ) {
+  var p = parseConfig(raw);
+  if (!p.ok) return { ok:false, error:p.error };
+  var els = elementsUpTo(maxZ);
+  var typed = tokensToOcc(p.tokens);
+
+  if (p.core) {
+    if (p.core.z > maxZ) {
+      return { ok:false, error:'[' + p.core.sym + '] is off this board. This game runs ' +
+        rangeLabel(maxZ) + '.' };
+    }
+    var merged = copyOcc(actualOcc(p.core.z));
+    Object.keys(typed).forEach(function (k) { merged[k] = (merged[k] || 0) + typed[k]; });
+    var found = [];
+    els.forEach(function (el) {
+      el.variants.forEach(function (v) {
+        if (sameOcc(v.occ, merged) && found.indexOf(el) < 0) found.push(el);
+      });
+    });
+    if (found.length === 1) return { ok:true, element:found[0] };
+    if (!found.length) {
+      return { ok:false, error:'No element from ' + rangeLabel(maxZ) +
+        ' has that configuration. You wrote ' + occElectrons(merged) + ' electrons.' };
+    }
+    return ambiguous(found.length);
+  }
+
+  var tiers = [
+    els.filter(function (el) {
+      return el.variants.some(function (v) { return sameOcc(v.outer, typed); }); }),
+    els.filter(function (el) {
+      return el.variants.some(function (v) { return endsWith(v.nTokens, p.tokens); }); }),
+    els.filter(function (el) {
+      return el.variants.some(function (v) { return endsWith(v.fTokens, p.tokens); }); })
+  ];
+  for (var t = 0; t < tiers.length; t++) {
+    if (tiers[t].length === 1) return { ok:true, element:tiers[t][0] };
+  }
+  var best = 0;
+  tiers.forEach(function (list) {
+    if (list.length > 1 && (best === 0 || list.length < best)) best = list.length;
+  });
+  if (best) return ambiguous(best);
+  return { ok:false, error:'Nothing from ' + rangeLabel(maxZ) + ' ends in ' +
+    tokensPretty(p.tokens) + '. Recount the electrons in that sublevel.' };
+}
+
+function ambiguous(count) {
+  return { ok:false, ambiguous:true, error:'That ending fits ' + count +
+    ' different elements. Add the sublevel before it, or lead with a noble-gas core, ' +
+    'so it points at exactly one.' };
+}
+
+/**
+ * A confirmation must be complete: every electron accounted for, either from
+ * 1s up or from a noble-gas core. mode is 'either', 'noble', or 'full'.
+ */
+function checkConfirmation(raw, z, mode) {
+  var el = EL_BY_Z[z];
+  var p = parseConfig(raw);
+  if (!p.ok) return { ok:false, error:p.error };
+
+  var typed = tokensToOcc(p.tokens);
+  var total = occElectrons(typed);
+  var usedCore = !!p.core;
+
+  if (usedCore) {
+    if (p.core.z >= z) {
+      return { ok:false, error:'[' + p.core.sym + '] already holds ' + p.core.z +
+        ' electrons, too many for ' + el.name + ' (' + z + ').' };
+    }
+    var c = actualOcc(p.core.z);
+    total += p.core.z;
+    Object.keys(c).forEach(function (k) { typed[k] = (typed[k] || 0) + c[k]; });
+  }
+  if (mode === 'noble' && !usedCore && z > 2) {
+    return { ok:false, error:'This game wants noble-gas shorthand. Start with the noble gas that comes before ' + el.name + '.' };
+  }
+  if (mode === 'full' && usedCore) {
+    return { ok:false, error:'This game wants the complete configuration. Start at 1s and write every sublevel.' };
+  }
+  if (total !== z) {
+    return { ok:false, error:'That is ' + total + ' electron' + (total === 1 ? '' : 's') +
+      '. ' + el.name + ' needs ' + z + '.' };
+  }
+  var matched = null;
+  el.variants.forEach(function (v) { if (!matched && sameOcc(v.occ, typed)) matched = v; });
+  if (!matched) {
+    return { ok:false, error:'Right electron count, wrong sublevels. Check the filling order for ' + el.name + '.' };
+  }
+  return { ok:true, predicted:matched.kind === 'predicted', full:el.full, noble:el.noble };
+}
+
+/* ==================================================================
+   PART 2 -- FLEETS AND THE GRID
+   ================================================================== */
+
+var FLEETS = {
+  standard: [
+    { id:'carrier',  size:5, name:'Noble Carrier' },
+    { id:'frigate',  size:4, name:'Valence Frigate' },
+    { id:'cruiser',  size:3, name:'Orbital Cruiser' },
+    { id:'pair',     size:2, name:'Electron Pair' }
+  ],
+  full: [
+    { id:'carrier',  size:5, name:'Noble Carrier' },
+    { id:'frigate',  size:4, name:'Valence Frigate' },
+    { id:'frigate2', size:4, name:'Shell Frigate' },
+    { id:'cruiser',  size:3, name:'Orbital Cruiser' },
+    { id:'cruiser2', size:3, name:'Sublevel Cruiser' },
+    { id:'pair',     size:2, name:'Electron Pair' }
+  ]
+};
+function fleetFor(name) {
+  return (FLEETS[name] || FLEETS.standard).map(function (f) {
+    return { id:f.id, size:f.size, name:f.name };
+  });
+}
+
+function posOf(z) {
+  var e = EL_BY_Z[z];
+  return e ? { row:e.row, col:e.col } : null;
+}
+
+/** Squares a ship covers starting at z and running h or v. */
+function runFrom(z, size, orient, maxZ, taken) {
+  var p = posOf(z);
+  if (!p) return null;
+  var cells = [];
+  for (var i = 0; i < size; i++) {
+    var key = orient === 'h' ? (p.row + ':' + (p.col + i)) : ((p.row + i) + ':' + p.col);
+    var f = EL_BY_RC[key];
+    if (!f || f > maxZ || taken[f]) return null;
+    cells.push(f);
+  }
+  return cells;
+}
+/** Try running forward from the click; if it overruns, anchor backward instead. */
+function tryPlace(z, size, orient, maxZ, taken) {
+  var fwd = runFrom(z, size, orient, maxZ, taken);
+  if (fwd) return fwd;
+  var p = posOf(z);
+  if (!p) return null;
+  var startKey = orient === 'h' ? (p.row + ':' + (p.col - size + 1))
+                                : ((p.row - size + 1) + ':' + p.col);
+  var startZ = EL_BY_RC[startKey];
+  return startZ ? runFrom(startZ, size, orient, maxZ, taken) : null;
+}
+
+function validateFleet(ships, maxZ, template) {
+  if (!ships || ships.length !== template.length) {
+    return { ok:false, error:'Place all ' + template.length + ' ships first.' };
+  }
+  var byZ = {}, clean = [];
+  for (var i = 0; i < template.length; i++) {
+    var spec = template[i], ship = null;
+    ships.forEach(function (s) { if (s && s.id === spec.id) ship = s; });
+    if (!ship) return { ok:false, error:'The ' + spec.name + ' is not placed yet.' };
+    var cells = (ship.cells || []).map(Number);
+    if (cells.length !== spec.size) {
+      return { ok:false, error:'The ' + spec.name + ' must cover ' + spec.size + ' squares.' };
+    }
+    var pos = [];
+    for (var c = 0; c < cells.length; c++) {
+      var el = EL_BY_Z[cells[c]];
+      if (!el || el.z > maxZ) return { ok:false, error:'The ' + spec.name + ' sits off this board.' };
+      if (byZ[el.z]) return { ok:false, error:'Two ships overlap on ' + el.name + '.' };
+      byZ[el.z] = spec.id;
+      pos.push({ row:el.row, col:el.col });
+    }
+    var sameRow = pos.every(function (p) { return p.row === pos[0].row; });
+    var sameCol = pos.every(function (p) { return p.col === pos[0].col; });
+    if (!sameRow && !sameCol) {
+      return { ok:false, error:'The ' + spec.name + ' must run across one row or down one column.' };
+    }
+    var axis = sameRow ? 'col' : 'row';
+    var vals = pos.map(function (p) { return p[axis]; }).sort(function (a, b) { return a - b; });
+    for (var v = 1; v < vals.length; v++) {
+      if (vals[v] !== vals[v-1] + 1) {
+        return { ok:false, error:'The ' + spec.name + ' has a gap in it. Squares must touch.' };
+      }
+    }
+    var fixed = sameRow ? pos[0].row : pos[0].col;
+    for (var w = vals[0]; w <= vals[vals.length-1]; w++) {
+      var key = sameRow ? (fixed + ':' + w) : (w + ':' + fixed);
+      var occupant = EL_BY_RC[key];
+      if (!occupant || occupant > maxZ) {
+        return { ok:false, error:'The ' + spec.name + ' crosses an empty part of the table.' };
+      }
+    }
+    clean.push({ id:spec.id, name:spec.name, size:spec.size, cells:cells,
+                 orient:sameRow ? 'h' : 'v', hits:[], sunk:false });
+  }
+  return { ok:true, fleet:clean };
+}
+
+/** Random legal fleet. Always finds one on every board size. */
+function scatterFleet(maxZ, template) {
+  var pool = elementsUpTo(maxZ);
+  for (var attempt = 0; attempt < 600; attempt++) {
+    var ships = [], taken = {}, ok = true;
+    for (var i = 0; i < template.length && ok; i++) {
+      var spec = template[i], placed = null;
+      for (var t = 0; t < 600 && !placed; t++) {
+        var pick = pool[Math.floor(Math.random() * pool.length)];
+        var orient = Math.random() < 0.5 ? 'h' : 'v';
+        placed = runFrom(pick.z, spec.size, orient, maxZ, taken);
+      }
+      if (placed) { placed.forEach(function (z) { taken[z] = 1; });
+        ships.push({ id:spec.id, cells:placed }); }
+      else ok = false;
+    }
+    if (ok) return ships;
+  }
+  return null;
+}
+
+/** Squares touching z on the printed table, respecting the gaps. */
+function neighborsOf(z, maxZ) {
+  var p = posOf(z), out = [];
+  if (!p) return out;
+  [[0,1],[0,-1],[1,0],[-1,0]].forEach(function (d) {
+    var f = EL_BY_RC[(p.row + d[0]) + ':' + (p.col + d[1])];
+    if (f && f <= maxZ) out.push(f);
+  });
+  return out;
+}
+
+/* ==================================================================
+   PART 3 -- SHARED UI HELPERS
+   ================================================================== */
+
+var GRID_DIVIDER = 9, GRID_F4 = 10, GRID_F5 = 11;
+
+function $(id) { return document.getElementById(id); }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+    return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c];
+  });
+}
+function setMsg(id, text, kind) {
+  var n = $(id);
+  if (!n) return;
+  n.textContent = text || '';
+  n.className = 'msg' + (kind ? ' ' + kind : '');
+}
+function prettyCfg(text) {
+  return String(text || '').replace(/\s+/g, '')
+    .replace(/([spdf])(\d+)/gi, function (m, l, d) {
+      return l.toLowerCase() + d.split('').map(function (c) { return SUPS[+c]; }).join('');
+    })
+    .replace(/\[([a-z]{1,2})\]/gi, function (m, s) {
+      return '[' + s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() + ']';
+    });
+}
+function show(id) {
+  ['scHome','scSetup','scDeploy','scPlay','scAcross','scDrill','scOver','scNotes']
+    .forEach(function (k) { $(k).classList.toggle('hidden', k !== id); });
+  window.scrollTo(0, 0);
+}
+function store(key, val) {
+  try {
+    if (val === undefined) return JSON.parse(localStorage.getItem('ecb_' + key) || 'null');
+    localStorage.setItem('ecb_' + key, JSON.stringify(val));
+  } catch (e) { /* file:// or private mode -- settings just do not persist */ }
+  return null;
+}
+
+function drawLines(host) {
+  if (!host) return;
+  var hues = ['var(--h-delta)','var(--h-gamma)','var(--h-beta)','var(--h-alpha)'];
+  var html = '';
+  for (var i = 0; i < 46; i++) {
+    var strong = i % 11 === 3 || i % 17 === 5;
+    html += '<i style="height:' + (strong ? 26 + (i % 3) * 4 : 5 + (i % 5) * 3) +
+      'px;background:' + (strong ? hues[i % 4] : 'var(--rule)') +
+      ';opacity:' + (strong ? .95 : .5) + '"></i>';
+  }
+  host.innerHTML = html;
+}
+
+/** One ship drawn as a single silhouette spanning its squares. */
+function hullEl(cells, cls) {
+  var pos = cells.map(posOf);
+  if (pos.some(function (p) { return !p; })) return '';
+  var rows = pos.map(function (p) { return p.row; });
+  var cols = pos.map(function (p) { return p.col; });
+  var horizontal = rows.every(function (r) { return r === rows[0]; });
+  var minR = Math.min.apply(null, rows), minC = Math.min.apply(null, cols);
+  var gr = minR === 9 ? GRID_F4 : (minR === 10 ? GRID_F5 : minR + 1);
+  var style = horizontal
+    ? 'grid-column:' + (minC + 1) + '/span ' + cells.length + ';grid-row:' + gr
+    : 'grid-column:' + (minC + 1) + ';grid-row:' + gr + '/span ' + cells.length;
+  return '<div class="hull ' + (horizontal ? 'h' : 'v') + ' ' + cls +
+    '" style="' + style + '"><i></i><b></b></div>';
+}
+
+function gridRowTemplate(maxZ, foot) {
+  var last = 1;
+  ELEMENTS.forEach(function (e) {
+    if (e.z > maxZ || isFootnote(e.row)) return;
+    if (e.row + 1 > last) last = e.row + 1;
+  });
+  var rows = ['16px'];
+  for (var r = 2; r <= 8; r++) rows.push(r <= last ? 'var(--cell)' : '0px');
+  if (!foot.f4 && !foot.f5) return rows.slice(0, last).join(' ');
+  rows.push('15px');
+  rows.push(foot.f4 ? 'var(--cell)' : '0px');
+  rows.push(foot.f5 ? 'var(--cell)' : '0px');
+  return rows.slice(0, foot.f5 ? GRID_F5 : GRID_F4).join(' ');
+}
+
+function renderTable(host, opts) {
+  if (!host) return;
+  opts = opts || {};
+  var maxZ = opts.maxZ || 54;
+  var states = opts.states || {};
+  var foot = footnoteRows(maxZ);
+  var html = '<div class="axis"></div>';
+
+  for (var g = 1; g <= 18; g++) {
+    html += '<div class="axis top" style="grid-column:' + (g + 1) + ';grid-row:1">' + g + '</div>';
+  }
+  var lastP = lastPeriodOn(maxZ);
+  for (var p = 1; p <= lastP; p++) {
+    html += '<div class="axis" style="grid-column:1;grid-row:' + (p + 1) + '">' + p + '</div>';
+  }
+  if (foot.f4 || foot.f5) {
+    html += '<div class="fdiv" style="grid-column:1/-1;grid-row:' + GRID_DIVIDER + '"></div>';
+    if (foot.f4) html += '<div class="axis fnote" style="grid-column:1/5;grid-row:' + GRID_F4 +
+      '"><b>4f</b><span>lanthanides</span></div>';
+    if (foot.f5) html += '<div class="axis fnote" style="grid-column:1/5;grid-row:' + GRID_F5 +
+      '"><b>5f</b><span>actinides</span></div>';
+  }
+
+  ELEMENTS.forEach(function (e) {
+    if (e.z > maxZ) return;
+    var cls = ['cell', 'b-' + e.block];
+    if (e.group === 18) cls.push('noble');
+    if (states[e.z]) cls.push(states[e.z]);
+    if (opts.blind) cls.push('blind');
+    if (opts.clickable) cls.push('clickable');
+    var where = e.group ? 'Period ' + e.period + ', group ' + e.group
+                        : 'Period ' + e.period + ', f block';
+    var gr = e.row === 9 ? GRID_F4 : (e.row === 10 ? GRID_F5 : e.row + 1);
+    html += '<div class="' + cls.join(' ') + '" data-z="' + e.z + '" title="' +
+      esc(opts.blind ? where : e.name + ' \u00b7 ' + where) + '" style="grid-column:' +
+      (e.col + 1) + ';grid-row:' + gr + '"><span class="sym">' + e.sym +
+      '</span><span class="z">' + e.z + '</span></div>';
+  });
+
+  (opts.hulls || []).forEach(function (h) { html += hullEl(h.cells, h.cls || ''); });
+
+  host.style.gridTemplateRows = gridRowTemplate(maxZ, foot);
+  host.innerHTML = html;
+  host.onclick = null; host.onmouseover = null; host.onmouseleave = null;
+
+  if (opts.onClick) {
+    host.onclick = function (ev) {
+      var c = ev.target.closest('.cell');
+      if (c) opts.onClick(+c.dataset.z);
+    };
+  }
+  if (opts.onHover) {
+    host.onmouseover = function (ev) {
+      var c = ev.target.closest('.cell');
+      opts.onHover(c ? +c.dataset.z : null);
+    };
+    host.onmouseleave = function () { opts.onHover(null); };
+  }
+}
+
+function paintGhost(host, cells, bad) {
+  Array.prototype.forEach.call(host.querySelectorAll('.cell'), function (c) {
+    c.classList.remove('ghost', 'ghost-bad');
+  });
+  var old = host.querySelector('.hull.preview');
+  if (old) old.remove();
+  if (!cells) return;
+  cells.forEach(function (z) {
+    var c = host.querySelector('.cell[data-z="' + z + '"]');
+    if (c) c.classList.add(bad ? 'ghost-bad' : 'ghost');
+  });
+  if (!bad && cells.length > 1) {
+    var frag = document.createElement('div');
+    frag.innerHTML = hullEl(cells, 'ghosthull preview');
+    if (frag.firstChild) host.appendChild(frag.firstChild);
+  }
+}
+
+function fleetBand(size, lit, cls) {
+  var html = '<div class="band">';
+  for (var i = 0; i < size; i++) html += '<s class="' + (i < lit ? cls : '') + '"></s>';
+  return html + '</div>';
+}
+function renderOwnFleet(host, fleet, incoming) {
+  if (!host) return;
+  host.innerHTML = fleet.map(function (s) {
+    var hits = s.cells.filter(function (z) { return incoming[z] === 'hit'; }).length;
+    return '<div class="ship' + (s.sunk ? ' sunk' : '') + '">' +
+      '<span class="nm">' + esc(s.name) + '</span><span class="sz">' + hits + '/' + s.size +
+      '</span><span class="sz" style="grid-column:1">' +
+      (s.orient === 'v' ? 'down a column' : 'across a row') + '</span>' +
+      fleetBand(s.size, hits, 'lit') + '</div>';
+  }).join('');
+}
+function renderEnemyFleet(host, fleet) {
+  if (!host) return;
+  host.innerHTML = fleet.map(function (s) {
+    var hits = s.sunk ? s.size : s.hits.length;
+    return '<div class="ship' + (s.sunk ? ' sunk' : '') + '">' +
+      '<span class="nm">' + esc(s.name) + '</span><span class="sz">' + hits + '/' + s.size +
+      '</span>' + fleetBand(s.size, hits, 'lit') + '</div>';
+  }).join('');
+}
+
+/* ---------------- call sheet ---------------- */
+
+var CALL_GROUPS = { all:null, hit:['hit','sunk'], miss:['miss'], void:['void'],
+                    bad:['ambiguous','unreadable'] };
+var CALL_WORDS = { hit:'hit', sunk:'sunk', miss:'miss', void:'void',
+                   contact:'confirming', ambiguous:'ambiguous', unreadable:'unreadable' };
+
+function renderCallSheet(host, calls, filter, countNode) {
+  if (!host) return;
+  calls = calls || [];
+  var want = CALL_GROUPS[filter || 'all'];
+  var shown = want ? calls.filter(function (c) { return want.indexOf(c.result) >= 0; }) : calls;
+  if (countNode) {
+    var landed = calls.filter(function (c) {
+      return c.result === 'hit' || c.result === 'sunk'; }).length;
+    countNode.textContent = calls.length + ' called \u00b7 ' + landed + ' landed';
+  }
+  if (!shown.length) {
+    host.innerHTML = '<div class="callempty">' + (calls.length
+      ? 'Nothing in this filter yet.'
+      : 'Your calls collect here as you make them.') + '</div>';
+    return;
+  }
+  var rows = shown.slice().reverse().map(function (c) {
+    var el = c.sym ? esc(c.sym) + ' <span class="faint">' + esc(c.name) + '</span>'
+                   : '<span class="faint">no match</span>';
+    var note = (c.answer && c.result === 'void')
+      ? '<div class="ans">actual ' + esc(c.answer) + '</div>' : '';
+    return '<tr><td class="call">' + esc(prettyCfg(c.typed)) + note + '</td><td class="el">' +
+      el + '</td><td><span class="tag ' + c.result + '">' +
+      (CALL_WORDS[c.result] || c.result) + '</span></td></tr>';
+  }).join('');
+  host.innerHTML = '<table class="calls-t"><thead><tr><th>Called</th><th>Element</th>' +
+    '<th>Result</th></tr></thead><tbody>' + rows + '</tbody></table>';
+}
+
+function recordCall(player, typed, el, result) {
+  player.calls.push({ typed:String(typed || '').trim().slice(0, 48),
+    z: el ? el.z : null, sym: el ? el.sym : null, name: el ? el.name : null, result:result });
+}
+function settleCall(player, z, result, answer) {
+  for (var i = player.calls.length - 1; i >= 0; i--) {
+    var c = player.calls[i];
+    if (c.z === z && c.result === 'contact') {
+      c.result = result;
+      if (answer) c.answer = answer;
+      return;
+    }
+  }
+}
+function statLine(st) {
+  var rate = st.shots ? Math.round(100 * st.confirmed / st.shots) + '%' : '\u2014';
+  return [['calls', st.shots], ['hits confirmed', st.confirmed], ['misses', st.misses],
+    ['voided', st.voided], ['refused', st.refused], ['ships sunk', st.sunkDealt],
+    ['hit rate', rate]]
+    .map(function (p) { return '<span>' + p[0] + ' <b>' + p[1] + '</b></span>'; }).join('');
+}
+function newStats() {
+  return { shots:0, misses:0, confirmed:0, voided:0, refused:0, sunkDealt:0 };
+}
+
+/** Sublevel and core buttons, trimmed to what the board can reach. */
+function buildPad(host, maxZ) {
+  if (!host) return;
+  var cut = { 36:8, 54:11, 86:15, 118:19 }[maxZ] || 11;
+  var cores = ['[He]','[Ne]','[Ar]'];
+  if (maxZ > 36) cores.push('[Kr]');
+  if (maxZ > 54) cores.push('[Xe]');
+  if (maxZ > 86) cores.push('[Rn]');
+  var html = FILL_ORDER.slice(0, cut).map(function (k) {
+    return '<button type="button" data-ins="' + k + '">' + k + '</button>'; }).join('');
+  html += '<span class="sep"></span>' + cores.map(function (c) {
+    return '<button type="button" data-ins="' + c + '">' + c + '</button>'; }).join('');
+  html += '<span class="sep"></span><button type="button" data-clear="1">clear</button>';
+  host.innerHTML = html;
+}
+function wirePad(padHost, input, readsNode) {
+  padHost.onclick = function (ev) {
+    var b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.clear) input.value = '';
+    else input.value += b.dataset.ins;
+    input.focus();
+    updateReads(input, readsNode);
+  };
+  input.oninput = function () { updateReads(input, readsNode); };
+}
+function updateReads(input, node) {
+  if (!node) return;
+  var t = input.value.trim();
+  node.textContent = t ? 'reads as  ' + prettyCfg(t) : '';
+}
+
+/* ==================================================================
+   PART 4 -- MATCH STATE
+   Solo and pass-and-play share one engine. The only difference is whether
+   player 2 is a person or the computer.
+   ================================================================== */
+
+var UI = {
+  mode: null,
+  settings: null,
+  G: null,          // solo / pass match
+  A: null,          // across-the-room match
+  D: null,          // drill session
+  place: { orient:'h', selected:null, ships:{}, forPlayer:0 },
+  callFilter: 'all',
+  flashZ: null,
+  busy: false
+};
+
+function defaultSettings() {
+  var saved = store('settings') || {};
+  return {
+    maxZ: saved.maxZ || 54,
+    fleetChoice: saved.fleetChoice || 'auto',
+    confirmMode: saved.confirmMode || 'either',
+    difficulty: saved.difficulty || 'chemist',
+    extraShot: saved.extraShot !== false,
+    blind: !!saved.blind,
+    skipConfirm: !!saved.skipConfirm,
+    attempts: 2
+  };
+}
+
+function resolvedFleetName(s) {
+  if (s.fleetChoice === 'full' || s.fleetChoice === 'standard') return s.fleetChoice;
+  return s.maxZ > 54 ? 'full' : 'standard';
+}
+function currentTemplate() {
+  return fleetFor(resolvedFleetName(UI.settings));
+}
+
+function newPlayer(name, isAI) {
+  return { name:name, isAI:!!isAI, fleet:[], incoming:{}, calls:[], stats:newStats(),
+           ai:{ hits:[] } };
+}
+
+function startMatch(names) {
+  var s = UI.settings;
+  UI.G = {
+    settings: s,
+    players: [
+      newPlayer(names[0] || 'Player 1', false),
+      // In solo the second seat is always the computer, whatever is left in the field.
+      newPlayer(UI.mode === 'solo' ? 'The Computer' : (names[1] || 'Player 2'),
+                UI.mode === 'solo')
+    ],
+    turn: 0,
+    viewer: 0,      // who is looking at the screen right now
+    pending: null,
+    over: false,
+    winner: null,
+    log: []
+  };
+  var tpl = currentTemplate();
+  // The computer places its own fleet.
+  if (UI.G.players[1].isAI) {
+    var ships = scatterFleet(s.maxZ, tpl);
+    UI.G.players[1].fleet = validateFleet(ships, s.maxZ, tpl).fleet;
+  }
+  beginDeploy(0);
+}
+
+function gLog(text) {
+  UI.G.log.push(text);
+  if (UI.G.log.length > 60) UI.G.log = UI.G.log.slice(-60);
+}
+function other(i) { return i === 0 ? 1 : 0; }
+function shipAt(player, z) {
+  var found = null;
+  player.fleet.forEach(function (s) { if (s.cells.indexOf(z) >= 0) found = s; });
+  return found;
+}
+
+/* ==================================================================
+   PART 5 -- DEPLOY SCREEN
+   ================================================================== */
+
+function beginDeploy(playerIndex) {
+  UI.place = { orient:'h', selected:null, ships:{}, forPlayer:playerIndex };
+  var p = UI.G.players[playerIndex];
+  if (UI.mode === 'pass' && playerIndex === 1) {
+    curtain(p.name, 'Your partner is done placing. Take the device.', function () {
+      show('scDeploy'); drawDeploy();
+    });
+  } else {
+    show('scDeploy');
+    drawDeploy();
+  }
+}
+
+function placedZs(exceptId) {
+  var out = {};
+  Object.keys(UI.place.ships).forEach(function (id) {
+    if (id === exceptId) return;
+    UI.place.ships[id].forEach(function (z) { out[z] = id; });
+  });
+  return out;
+}
+
+function drawDeploy() {
+  var s = UI.settings, maxZ = s.maxZ, tpl = currentTemplate();
+  var p = UI.G ? UI.G.players[UI.place.forPlayer] : { name:UI.A ? UI.A.name : 'You' };
+  if (!UI.place.selected) UI.place.selected = tpl[0].id;
+
+  var hulls = Object.keys(UI.place.ships).map(function (id) {
+    return { cells:UI.place.ships[id], cls:'' };
+  });
+
+  renderTable($('deployTable'), {
+    maxZ: maxZ,
+    hulls: hulls,
+    clickable: true,
+    onClick: function (z) {
+      var spec = null;
+      tpl.forEach(function (f) { if (f.id === UI.place.selected) spec = f; });
+      if (!spec) return;
+      var cells = tryPlace(z, spec.size, UI.place.orient, maxZ, placedZs(spec.id));
+      if (!cells) {
+        setMsg('deployMsg', 'The ' + spec.name + ' will not fit there. It needs ' + spec.size +
+          ' touching squares ' + (UI.place.orient === 'h' ? 'in that row.' : 'in that column.'), 'bad');
+        return;
+      }
+      setMsg('deployMsg', '');
+      UI.place.ships[spec.id] = cells;
+      var next = null;
+      tpl.forEach(function (f) { if (!next && !UI.place.ships[f.id]) next = f.id; });
+      UI.place.selected = next || spec.id;
+      drawDeploy();
+    },
+    onHover: function (z) {
+      var host = $('deployTable');
+      if (z == null) { paintGhost(host, null); return; }
+      var spec = null;
+      tpl.forEach(function (f) { if (f.id === UI.place.selected) spec = f; });
+      if (!spec) return;
+      var cells = tryPlace(z, spec.size, UI.place.orient, maxZ, placedZs(spec.id));
+      paintGhost(host, cells || [z], !cells);
+    }
+  });
+
+  $('deployFleet').innerHTML = tpl.map(function (f) {
+    var placed = UI.place.ships[f.id];
+    return '<div class="ship selectable' + (UI.place.selected === f.id ? ' active' : '') +
+      '" data-id="' + f.id + '"><span class="nm">' + esc(f.name) + '</span><span class="sz">' +
+      f.size + (placed ? ' \u2713' : '') + '</span>' +
+      fleetBand(f.size, placed ? f.size : 0, 'placed') + '</div>';
+  }).join('');
+  $('deployFleet').onclick = function (ev) {
+    var el = ev.target.closest('.ship');
+    if (!el) return;
+    UI.place.selected = el.dataset.id;
+    drawDeploy();
+  };
+
+  Array.prototype.forEach.call($('segOrient').querySelectorAll('button'), function (b) {
+    b.classList.toggle('on', b.dataset.orient === UI.place.orient);
+  });
+  var foot = footnoteRows(maxZ);
+  $('legendF').classList.toggle('hidden', !(foot.f4 || foot.f5));
+  $('deployRange').textContent = boardLabel(maxZ);
+  $('deployStatus').textContent = p.name + ' \u2014 deploy your fleet';
+  $('deployMeta').textContent = tpl.length + ' ships \u00b7 ' +
+    tpl.reduce(function (t, f) { return t + f.size; }, 0) + ' squares';
+  $('btnDeployDone').disabled = !tpl.every(function (f) { return UI.place.ships[f.id]; });
+}
+
+function setOrient(o) { UI.place.orient = o; drawDeploy(); }
+
+$('segOrient').onclick = function (ev) {
+  var b = ev.target.closest('button');
+  if (b) setOrient(b.dataset.orient);
+};
+$('btnScatter').onclick = function () {
+  var ships = scatterFleet(UI.settings.maxZ, currentTemplate());
+  if (!ships) { setMsg('deployMsg', 'Could not find a layout. Place them by hand.', 'bad'); return; }
+  UI.place.ships = {};
+  ships.forEach(function (s) { UI.place.ships[s.id] = s.cells; });
+  setMsg('deployMsg', '');
+  drawDeploy();
+};
+$('btnClearFleet').onclick = function () {
+  UI.place.ships = {};
+  UI.place.selected = currentTemplate()[0].id;
+  setMsg('deployMsg', '');
+  drawDeploy();
+};
+document.addEventListener('keydown', function (ev) {
+  if ($('scDeploy').classList.contains('hidden')) return;
+  if (ev.target && /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
+  if (ev.key === 'r' || ev.key === 'R') setOrient(UI.place.orient === 'h' ? 'v' : 'h');
+});
+
+$('btnDeployDone').onclick = function () {
+  var tpl = currentTemplate();
+  var ships = tpl.map(function (f) {
+    return { id:f.id, cells:UI.place.ships[f.id] || [] };
+  });
+  var check = validateFleet(ships, UI.settings.maxZ, tpl);
+  if (!check.ok) { setMsg('deployMsg', check.error, 'bad'); return; }
+
+  if (UI.mode === 'across') {
+    UI.A.fleet = check.fleet;
+    startAcross();
+    return;
+  }
+
+  UI.G.players[UI.place.forPlayer].fleet = check.fleet;
+  if (UI.mode === 'pass' && UI.place.forPlayer === 0) {
+    beginDeploy(1);
+    return;
+  }
+  UI.G.viewer = UI.place.forPlayer;
+  UI.G.turn = Math.random() < 0.5 ? 0 : 1;
+  gLog('Fleets deployed. ' + UI.G.players[UI.G.turn].name + ' calls first.');
+  enterTurn(true);
+};
+
+/* ==================================================================
+   PART 6 -- THE TURN
+   ================================================================== */
+
+function enterTurn(firstTime) {
+  var G = UI.G;
+  if (G.over) { showResult(); return; }
+  var cur = G.players[G.turn];
+
+  if (cur.isAI) {
+    G.viewer = other(G.turn);
+    show('scPlay');
+    drawPlay();
+    setTimeout(aiTurn, firstTime ? 900 : 700);
+    return;
+  }
+
+  // The device changed hands, so drop the cover screen before anything renders.
+  var handoff = G.viewer !== G.turn;
+  G.viewer = G.turn;
+  if (handoff && UI.mode === 'pass') {
+    curtain(cur.name, 'Your turn. Make sure your partner is not looking.', function () {
+      show('scPlay'); drawPlay(); focusFire();
+    });
+    return;
+  }
+  show('scPlay');
+  drawPlay();
+  focusFire();
+}
+
+function focusFire() {
+  var i = $('fireInput');
+  if (i && !i.disabled) setTimeout(function () { i.focus(); }, 30);
+}
+
+/** Whose boards are on screen. Not the same as whose turn it is. */
+function viewerIndex() {
+  var G = UI.G;
+  if (!G) return 0;
+  if (G.over && G.humanIndex != null) return G.humanIndex;
+  return G.viewer != null ? G.viewer : 0;
+}
+
+function fireAt(text) {
+  var G = UI.G, me = G.players[G.turn], opIdx = other(G.turn), op = G.players[opIdx];
+  var found = resolveTarget(text, G.settings.maxZ);
+  if (!found.ok) {
+    me.stats.refused++;
+    recordCall(me, text, null, found.ambiguous ? 'ambiguous' : 'unreadable');
+    return { outcome:'refused', message:found.error };
+  }
+  var el = found.element;
+  var prior = op.incoming[el.z];
+  if (prior === 'hit' || prior === 'miss') {
+    return { outcome:'refused', message:'You already called ' + el.sym + ' (' + el.name +
+      '). Pick a square you have not resolved.' };
+  }
+  me.stats.shots++;
+  UI.flashZ = el.z;
+  var ship = shipAt(op, el.z);
+
+  if (!ship) {
+    op.incoming[el.z] = 'miss';
+    me.stats.misses++;
+    recordCall(me, text, el, 'miss');
+    gLog(me.name + ' called ' + el.sym + ' \u2014 miss.');
+    passTurn();
+    return { outcome:'miss', element:el, message:'Miss. ' + el.name + ' is ' + el.noble + '.' };
+  }
+
+  recordCall(me, text, el, 'contact');
+  if (G.settings.skipConfirm) {
+    return landHit(el.z, null);
+  }
+  G.pending = { z:el.z, attemptsLeft:G.settings.attempts };
+  gLog(me.name + ' called ' + el.sym + ' \u2014 contact.');
+  return { outcome:'pending', element:el, message:'Contact on ' + el.name +
+    '. Confirm it: write the complete or noble-gas configuration.' };
+}
+
+/** Registers a confirmed hit, sinks ships, and checks for a win. */
+function landHit(z, note) {
+  var G = UI.G, me = G.players[G.turn], opIdx = other(G.turn), op = G.players[opIdx];
+  var el = EL_BY_Z[z];
+  op.incoming[z] = 'hit';
+  me.stats.confirmed++;
+  var ship = shipAt(op, z);
+  if (ship.hits.indexOf(z) < 0) ship.hits.push(z);
+  var sank = false;
+  if (ship.hits.length >= ship.size) {
+    ship.sunk = true; sank = true; me.stats.sunkDealt++;
+    settleCall(me, z, 'sunk', el.noble);
+    gLog(me.name + ' sank the ' + ship.name + ' (' + ship.size + ').');
+  } else {
+    settleCall(me, z, 'hit', el.noble);
+    gLog(me.name + ' confirmed ' + el.sym + ' \u2014 hit stands.');
+  }
+  G.pending = null;
+
+  if (op.fleet.every(function (s) { return s.sunk; })) {
+    G.over = true; G.winner = G.turn;
+    G.humanIndex = me.isAI ? opIdx : G.turn;
+    gLog(me.name + ' cleared the board.');
+    return { outcome:'won', message:'That clears the board.' };
+  }
+  if (!G.settings.extraShot) passTurn();
+  return { outcome:'confirmed', sank:sank ? ship : null,
+    message: (sank ? 'Confirmed, and that sinks the ' + ship.name + '.'
+                   : 'Confirmed. Hit stands.') + (note || '') };
+}
+
+function confirmAt(text) {
+  var G = UI.G, me = G.players[G.turn], op = G.players[other(G.turn)];
+  var z = G.pending.z, el = EL_BY_Z[z];
+  var check = checkConfirmation(text, z, G.settings.confirmMode);
+
+  if (!check.ok) {
+    G.pending.attemptsLeft--;
+    if (G.pending.attemptsLeft > 0) {
+      var left = G.pending.attemptsLeft;
+      return { outcome:'retry', message:check.error + ' ' + left +
+        (left === 1 ? ' try left.' : ' tries left.') };
+    }
+    op.incoming[z] = 'unconfirmed';
+    me.stats.voided++;
+    settleCall(me, z, 'void', el.noble);
+    G.pending = null;
+    gLog(me.name + ' could not confirm ' + el.sym + '. The hit is void.');
+    passTurn();
+    return { outcome:'voided', message:'Hit voided. ' + el.name + ' is ' + el.full + ' = ' +
+      el.noble + '. The square stays open, so you can come back for it.' };
+  }
+  var note = check.predicted
+    ? ' You wrote the Aufbau prediction, which counts \u2014 the measured configuration is ' +
+      el.noble + '.'
+    : '';
+  return landHit(z, note);
+}
+
+function passTurn() {
+  UI.G.turn = other(UI.G.turn);
+}
+
+/* ==================================================================
+   PART 7 -- THE COMPUTER
+   Rookie fires blind. Chemist adds parity and hunts a wounded ship.
+   Nobel also weighs where the remaining ships could still fit.
+   ================================================================== */
+
+function aiTurn() {
+  var G = UI.G;
+  if (!G || G.over || !G.players[G.turn].isAI) return;
+  var ai = G.players[G.turn], human = G.players[other(G.turn)];
+  var maxZ = G.settings.maxZ;
+
+  var z = aiPickTarget(ai, human, maxZ, G.settings.difficulty);
+  if (z == null) { passTurn(); enterTurn(); return; }
+
+  var el = EL_BY_Z[z];
+  ai.stats.shots++;
+  var ship = shipAt(human, z);
+
+  if (!ship) {
+    human.incoming[z] = 'miss';
+    ai.stats.misses++;
+    gLog(ai.name + ' calls ' + el.noble + ' \u2014 ' + el.name + '. Miss.');
+    passTurn();
+    drawPlay();
+    setTimeout(function () { enterTurn(); }, 250);
+    return;
+  }
+
+  human.incoming[z] = 'hit';
+  ai.stats.confirmed++;
+  if (ship.hits.indexOf(z) < 0) ship.hits.push(z);
+  ai.ai.hits.push(z);
+  if (ship.hits.length >= ship.size) {
+    ship.sunk = true;
+    ai.stats.sunkDealt++;
+    // That ship is accounted for, so stop chasing its wreck.
+    ai.ai.hits = ai.ai.hits.filter(function (h) { return ship.cells.indexOf(h) < 0; });
+    gLog(ai.name + ' calls ' + el.noble + ' \u2014 ' + el.name + '. Hit, and that sinks your ' +
+      ship.name + '.');
+  } else {
+    gLog(ai.name + ' calls ' + el.noble + ' \u2014 ' + el.name + '. Hit.');
+  }
+
+  if (human.fleet.every(function (s) { return s.sunk; })) {
+    G.over = true; G.winner = G.turn;
+    G.humanIndex = other(G.turn);
+    gLog(ai.name + ' cleared the board.');
+    drawPlay();
+    setTimeout(showResult, 600);
+    return;
+  }
+  if (!G.settings.extraShot) passTurn();
+  drawPlay();
+  setTimeout(function () { enterTurn(); }, 700);
+}
+
+/**
+ * Squares worth trying next, given the hits on ships that have not sunk yet.
+ * A square in line with two known hits is a strong candidate; a square merely
+ * touching one hit is a weak one.
+ */
+function aiCandidates(ai, human, maxZ) {
+  var isOpen = function (z) {
+    var s = human.incoming[z];
+    return !!z && z <= maxZ && s !== 'hit' && s !== 'miss';
+  };
+  var strong = [], weak = [];
+  ai.ai.hits.forEach(function (h) {
+    var p = posOf(h);
+    if (!p) return;
+    [[0,1],[0,-1],[1,0],[-1,0]].forEach(function (d) {
+      var fwd = EL_BY_RC[(p.row + d[0]) + ':' + (p.col + d[1])];
+      var back = EL_BY_RC[(p.row - d[0]) + ':' + (p.col - d[1])];
+      if (!isOpen(fwd)) return;
+      if (back && back <= maxZ && human.incoming[back] === 'hit') strong.push(fwd);
+      else weak.push(fwd);
+    });
+  });
+  return strong.length ? strong : weak;
+}
+
+/**
+ * How many ways each remaining ship could still be lying across a square.
+ * The square that sits under the most possible placements is the best guess.
+ */
+function aiDensity(human, maxZ, open) {
+  var free = {};
+  open.forEach(function (z) { free[z] = true; });
+  var sizes = human.fleet.filter(function (s) { return !s.sunk; })
+    .map(function (s) { return s.size; });
+  var score = {};
+  open.forEach(function (z) { score[z] = 0; });
+  sizes.forEach(function (size) {
+    open.forEach(function (z) {
+      ['h','v'].forEach(function (o) {
+        var run = runFrom(z, size, o, maxZ, {});
+        if (!run) return;
+        if (!run.every(function (c) { return free[c]; })) return;
+        run.forEach(function (c) { score[c]++; });
+      });
+    });
+  });
+  return score;
+}
+
+function pickBest(list, score) {
+  var best = -1, pool = [];
+  list.forEach(function (z) {
+    var v = score ? score[z] : 0;
+    if (v > best) { best = v; pool = [z]; }
+    else if (v === best) pool.push(z);
+  });
+  return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+}
+
+function aiPickTarget(ai, human, maxZ, level) {
+  var open = elementsUpTo(maxZ).filter(function (e) {
+    var s = human.incoming[e.z];
+    return s !== 'hit' && s !== 'miss';
+  }).map(function (e) { return e.z; });
+  if (!open.length) return null;
+
+  // Rookie fires blind and never follows up a hit. That is the point of it.
+  if (level === 'rookie') return open[Math.floor(Math.random() * open.length)];
+
+  var hunt = aiCandidates(ai, human, maxZ);
+  if (hunt.length) {
+    return level === 'nobel'
+      ? pickBest(hunt, aiDensity(human, maxZ, open))
+      : hunt[Math.floor(Math.random() * hunt.length)];
+  }
+
+  // Searching. The smallest ship covers two squares, so half the board can be
+  // skipped without ever missing one.
+  var parity = open.filter(function (z) {
+    var p = posOf(z);
+    return (p.row + p.col) % 2 === 0;
+  });
+  var field = parity.length ? parity : open;
+
+  if (level === 'nobel') return pickBest(field, aiDensity(human, maxZ, open));
+  return field[Math.floor(Math.random() * field.length)];
+}
+
+/* ==================================================================
+   PART 8 -- PLAY SCREEN
+   ================================================================== */
+
+function drawPlay() {
+  var G = UI.G;
+  if (!G) return;
+  var vi = viewerIndex();
+  var me = G.players[vi], op = G.players[other(vi)];
+  var maxZ = G.settings.maxZ;
+  var myTurn = !G.over && G.turn === vi;
+  var confirming = myTurn && !!G.pending;
+
+  var tStates = {};
+  Object.keys(op.incoming).forEach(function (z) { tStates[z] = op.incoming[z]; });
+  var sunkShips = [];
+  op.fleet.forEach(function (s) {
+    if (!s.sunk) return;
+    sunkShips.push(s.cells);
+    s.cells.forEach(function (z) { tStates[z] = 'sunk'; });
+  });
+  if (confirming) tStates[G.pending.z] = 'pending';
+
+  renderTable($('targetTable'), {
+    maxZ: maxZ, states: tStates, blind: G.settings.blind,
+    hulls: sunkShips.map(function (c) { return { cells:c, cls:'sunkhull' }; })
+  });
+  if (UI.flashZ) {
+    var f = $('targetTable').querySelector('.cell[data-z="' + UI.flashZ + '"]');
+    if (f) f.classList.add('target');
+    UI.flashZ = null;
+  }
+
+  var mStates = {};
+  me.fleet.forEach(function (s) {
+    s.cells.forEach(function (z) { mStates[z] = s.sunk ? 'sunk' : 'ship'; });
+  });
+  Object.keys(me.incoming).forEach(function (z) {
+    var r = me.incoming[z];
+    if (r === 'hit' && mStates[z] !== 'sunk') mStates[z] = 'hit';
+    else if (r === 'miss') mStates[z] = 'miss';
+    else if (r === 'unconfirmed') mStates[z] = 'unconfirmed';
+  });
+  renderTable($('myTable'), {
+    maxZ: maxZ, states: mStates,
+    hulls: me.fleet.map(function (s) {
+      var struck = s.cells.some(function (z) { return me.incoming[z] === 'hit'; });
+      return { cells:s.cells, cls:s.sunk ? 'sunkhull' : (struck ? 'hithull' : '') };
+    })
+  });
+
+  renderOwnFleet($('myFleet'), me.fleet, me.incoming);
+  renderEnemyFleet($('oppFleet'), op.fleet);
+  $('oppFleetTitle').textContent = op.name + '\u2019s fleet';
+  $('targetOwner').textContent = op.name + ' \u00b7 ' + boardLabel(maxZ);
+
+  var strip = $('playStrip');
+  strip.className = 'turnstrip ' + (confirming ? 'confirm' : (myTurn ? 'mine' : 'theirs'));
+  if (confirming) {
+    $('playWho').textContent = 'Confirm ' + EL_BY_Z[G.pending.z].name;
+    $('playSub').textContent = G.pending.attemptsLeft +
+      (G.pending.attemptsLeft === 1 ? ' try left' : ' tries left');
+  } else if (myTurn) {
+    $('playWho').textContent = me.name + ' \u2014 your call';
+    $('playSub').textContent = 'Name a square by its configuration';
+  } else {
+    $('playWho').textContent = op.name + ' is calling';
+    $('playSub').textContent = op.isAI ? 'Watch the notation' : '';
+  }
+  $('playMeta').textContent = boardLabel(maxZ) +
+    (G.settings.blind ? ' \u00b7 blind' : '') +
+    (G.settings.skipConfirm ? ' \u00b7 no confirm step' : '');
+
+  var bar = $('firebar'), input = $('fireInput');
+  bar.className = 'firebar' + (confirming ? ' confirm' : (myTurn ? ' mine' : ''));
+  if (confirming) {
+    $('firePrompt').textContent = 'Confirm the hit on ' + EL_BY_Z[G.pending.z].name +
+      ' (' + EL_BY_Z[G.pending.z].sym + ')';
+    $('fireSub').textContent = G.settings.confirmMode === 'noble'
+      ? 'Noble-gas shorthand only, every electron accounted for.'
+      : (G.settings.confirmMode === 'full'
+        ? 'Complete configuration from 1s, every electron accounted for.'
+        : 'Complete configuration or noble-gas shorthand, every electron accounted for.');
+    input.placeholder = G.settings.confirmMode === 'full' ? '1s2 2s2 2p6 3s2 3p4' : '[Ne]3s2 3p4';
+    $('btnFire').textContent = 'Confirm';
+    input.disabled = false; $('btnFire').disabled = false;
+  } else if (myTurn) {
+    $('firePrompt').textContent = 'Call your square';
+    $('fireSub').textContent = 'Enough of a configuration to name exactly one element.';
+    input.placeholder = '3s2 3p4';
+    $('btnFire').textContent = 'Call it';
+    input.disabled = false; $('btnFire').disabled = false;
+  } else {
+    $('firePrompt').textContent = 'Not your turn';
+    $('fireSub').textContent = op.isAI ? 'The computer is thinking.' : 'Pass the device.';
+    input.disabled = true; $('btnFire').disabled = true;
+  }
+
+  $('playLog').innerHTML = G.log.slice().reverse().slice(0, 25).map(function (t) {
+    return '<div>' + esc(t) + '</div>'; }).join('');
+  $('playStats').innerHTML = statLine(me.stats);
+  renderCallSheet($('callSheet'), me.calls, UI.callFilter, $('callCount'));
+  buildPad($('firePad'), maxZ);
+}
+
+$('btnFire').onclick = function () {
+  var G = UI.G;
+  if (!G || G.over) return;
+  var text = $('fireInput').value.trim();
+  if (!text) { setMsg('fireMsg', 'Type a configuration first.', 'bad'); return; }
+  var confirming = !!G.pending;
+  var r = confirming ? confirmAt(text) : fireAt(text);
+
+  var kind = 'good';
+  if (r.outcome === 'refused' || r.outcome === 'retry' || r.outcome === 'voided') kind = 'bad';
+  if (r.outcome === 'miss') kind = '';
+  if (r.outcome === 'pending') kind = 'warn';
+  setMsg('fireMsg', r.message, kind);
+
+  if (r.outcome === 'refused' || r.outcome === 'retry') {
+    $('fireInput').select();
+    drawPlay();
+    return;
+  }
+  $('fireInput').value = '';
+  updateReads($('fireInput'), $('fireReads'));
+
+  if (r.outcome === 'won') { drawPlay(); setTimeout(showResult, 500); return; }
+  drawPlay();
+  if (G.turn !== G.viewer || G.players[G.turn].isAI) {
+    setTimeout(function () { enterTurn(); }, 500);
+  } else {
+    focusFire();
+  }
+};
+$('fireInput').onkeydown = function (ev) {
+  if (ev.key === 'Enter') { ev.preventDefault(); $('btnFire').click(); }
+};
+$('callFilter').onclick = function (ev) {
+  var b = ev.target.closest('button');
+  if (!b) return;
+  UI.callFilter = b.dataset.f;
+  Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) {
+    x.classList.toggle('on', x.dataset.f === UI.callFilter);
+  });
+  renderCallSheet($('callSheet'), UI.G.players[viewerIndex()].calls, UI.callFilter, $('callCount'));
+};
+$('btnQuit').onclick = function () {
+  if (!confirm('End this match and go to the scoresheet?')) return;
+  UI.G.over = true;
+  UI.G.humanIndex = viewerIndex();
+  UI.G.winner = null;
+  showResult();
+};
+
+/* ==================================================================
+   PART 9 -- PASS-AND-PLAY CURTAIN
+   ================================================================== */
+
+function curtain(name, sub, onReady) {
+  var host = $('curtainHost');
+  host.innerHTML = '<div class="curtain"><div class="curtain-in">' +
+    '<div class="eyebrow" style="margin-bottom:10px">Pass the device</div>' +
+    '<h2>' + esc(name) + '</h2><p>' + esc(sub) + '</p>' +
+    '<button class="primary" id="btnCurtainGo">I am ready</button></div></div>';
+  $('btnCurtainGo').onclick = function () {
+    host.innerHTML = '';
+    onReady();
+  };
+  $('btnCurtainGo').focus();
+}
+
+/* ==================================================================
+   PART 10 -- ACROSS THE ROOM
+   Two devices, no network. You say your call out loud; your partner's
+   device rules on it. Each device referees the fleet it can see.
+   ================================================================== */
+
+function startAcrossSetup() {
+  UI.A = { name:$('optName1').value.trim() || 'You', fleet:[], incoming:{},
+           outShots:{}, calls:[], stats:newStats(), sunkDealt:0, pendingOut:null };
+  UI.place = { orient:'h', selected:null, ships:{}, forPlayer:0 };
+  show('scDeploy');
+  drawDeploy();
+}
+
+function startAcross() {
+  show('scAcross');
+  drawAcross();
+  buildPad($('firePad'), UI.settings.maxZ);
+}
+
+function drawAcross() {
+  var A = UI.A, maxZ = UI.settings.maxZ;
+  var tpl = currentTemplate();
+
+  var oStates = {};
+  Object.keys(A.outShots).forEach(function (z) { oStates[z] = A.outShots[z]; });
+  if (A.pendingOut) oStates[A.pendingOut.z] = 'pending';
+  renderTable($('outTable'), { maxZ:maxZ, states:oStates, blind:UI.settings.blind });
+
+  var iStates = {};
+  A.fleet.forEach(function (s) {
+    s.cells.forEach(function (z) { iStates[z] = s.sunk ? 'sunk' : 'ship'; });
+  });
+  Object.keys(A.incoming).forEach(function (z) {
+    if (A.incoming[z] === 'hit' && iStates[z] !== 'sunk') iStates[z] = 'hit';
+    else if (A.incoming[z] === 'miss') iStates[z] = 'miss';
+  });
+  renderTable($('inTable'), { maxZ:maxZ, states:iStates,
+    hulls: A.fleet.map(function (s) {
+      var struck = s.cells.some(function (z) { return A.incoming[z] === 'hit'; });
+      return { cells:s.cells, cls:s.sunk ? 'sunkhull' : (struck ? 'hithull' : '') };
+    }) });
+
+  renderOwnFleet($('acrossFleet'), A.fleet, A.incoming);
+  renderCallSheet($('acrossSheet'), A.calls, 'all', $('acrossCount'));
+  $('acrossWho').textContent = A.name;
+  $('acrossMeta').textContent = boardLabel(maxZ) + ' \u00b7 ships sunk ' + A.sunkDealt +
+    '/' + tpl.length;
+  $('outVerdict').classList.toggle('hidden', !A.pendingOut || !A.pendingOut.confirmed);
+}
+
+$('btnOutCheck').onclick = function () {
+  var A = UI.A, text = $('outInput').value.trim();
+  if (!text) { setMsg('outMsg', 'Type a configuration first.', 'bad'); return; }
+
+  // Second stage: the square is named, now confirm it.
+  if (A.pendingOut && !A.pendingOut.confirmed) {
+    var c = checkConfirmation(text, A.pendingOut.z, UI.settings.confirmMode);
+    if (!c.ok) {
+      A.pendingOut.attemptsLeft--;
+      if (A.pendingOut.attemptsLeft > 0) {
+        setMsg('outMsg', c.error + ' ' + A.pendingOut.attemptsLeft + ' try left.', 'bad');
+        return;
+      }
+      var el0 = EL_BY_Z[A.pendingOut.z];
+      A.stats.voided++;
+      settleCall(A, el0.z, 'void', el0.noble);
+      A.outShots[el0.z] = 'unconfirmed';
+      A.pendingOut = null;
+      setMsg('outMsg', 'Voided. ' + el0.name + ' is ' + el0.noble +
+        '. Tell your partner the call does not count.', 'bad');
+      $('outInput').value = ''; updateReads($('outInput'), $('outReads'));
+      drawAcross();
+      return;
+    }
+    A.pendingOut.confirmed = true;
+    var elc = EL_BY_Z[A.pendingOut.z];
+    setMsg('outMsg', 'Confirmed. Say "' + elc.noble + ' \u2014 ' + elc.name +
+      '" out loud, then tap what your partner tells you.', 'good');
+    $('outInput').value = ''; updateReads($('outInput'), $('outReads'));
+    drawAcross();
+    return;
+  }
+
+  // First stage: name the square.
+  var found = resolveTarget(text, UI.settings.maxZ);
+  if (!found.ok) {
+    A.stats.refused++;
+    recordCall(A, text, null, found.ambiguous ? 'ambiguous' : 'unreadable');
+    setMsg('outMsg', found.error, 'bad');
+    drawAcross();
+    return;
+  }
+  var el = found.element;
+  if (A.outShots[el.z] === 'hit' || A.outShots[el.z] === 'miss') {
+    setMsg('outMsg', 'You already called ' + el.sym + ' (' + el.name + ').', 'bad');
+    return;
+  }
+  A.stats.shots++;
+  recordCall(A, text, el, 'contact');
+  A.pendingOut = { z:el.z, confirmed:!!UI.settings.skipConfirm, attemptsLeft:2 };
+  if (A.pendingOut.confirmed) {
+    setMsg('outMsg', 'Say "' + el.noble + ' \u2014 ' + el.name +
+      '" out loud, then tap what your partner tells you.', 'good');
+  } else {
+    setMsg('outMsg', 'That is ' + el.name + '. Now confirm it \u2014 write the complete or ' +
+      'noble-gas configuration.', 'warn');
+  }
+  $('outInput').value = ''; updateReads($('outInput'), $('outReads'));
+  drawAcross();
+};
+
+function acrossVerdict(kind) {
+  var A = UI.A;
+  if (!A.pendingOut || !A.pendingOut.confirmed) return;
+  var z = A.pendingOut.z, el = EL_BY_Z[z];
+  if (kind === 'miss') {
+    A.outShots[z] = 'miss';
+    A.stats.misses++;
+    settleCall(A, z, 'miss', el.noble);
+    setMsg('outMsg', 'Recorded as a miss on ' + el.name + '.', '');
+  } else {
+    A.outShots[z] = 'hit';
+    A.stats.confirmed++;
+    if (kind === 'sank') {
+      A.sunkDealt++;
+      A.stats.sunkDealt++;
+      settleCall(A, z, 'sunk', el.noble);
+      setMsg('outMsg', 'Ship down. ' + A.sunkDealt + ' of ' + currentTemplate().length +
+        ' sunk.', 'good');
+      if (A.sunkDealt >= currentTemplate().length) {
+        setMsg('outMsg', 'That is their whole fleet. You win \u2014 print your scoresheet.', 'good');
+      }
+    } else {
+      settleCall(A, z, 'hit', el.noble);
+      setMsg('outMsg', 'Recorded as a hit on ' + el.name + '.', 'good');
+    }
+  }
+  A.pendingOut = null;
+  drawAcross();
+}
+$('btnOutHit').onclick = function () {
+  if (confirm('Did that sink one of their ships?')) acrossVerdict('sank');
+  else acrossVerdict('hit');
+};
+$('btnOutMiss').onclick = function () { acrossVerdict('miss'); };
+
+$('btnInCheck').onclick = function () {
+  var A = UI.A, text = $('inInput').value.trim();
+  if (!text) { setMsg('inMsg', 'Type what your partner called.', 'bad'); return; }
+  var found = resolveTarget(text, UI.settings.maxZ);
+  if (!found.ok) {
+    setMsg('inMsg', found.error + ' Ask them to be more specific.', 'bad');
+    return;
+  }
+  var el = found.element;
+  if (A.incoming[el.z]) {
+    setMsg('inMsg', 'They already called ' + el.sym + '. Tell them to pick another square.', 'warn');
+    return;
+  }
+  var ship = null;
+  A.fleet.forEach(function (s) { if (s.cells.indexOf(el.z) >= 0) ship = s; });
+  if (!ship) {
+    A.incoming[el.z] = 'miss';
+    setMsg('inMsg', el.name + ' \u2014 say MISS.', '');
+  } else {
+    A.incoming[el.z] = 'hit';
+    if (ship.hits.indexOf(el.z) < 0) ship.hits.push(el.z);
+    if (ship.hits.length >= ship.size) {
+      ship.sunk = true;
+      setMsg('inMsg', el.name + ' \u2014 say HIT, and that they sank your ' + ship.name + '.', 'bad');
+    } else {
+      setMsg('inMsg', el.name + ' \u2014 say HIT.', 'bad');
+    }
+    if (A.fleet.every(function (s) { return s.sunk; })) {
+      setMsg('inMsg', 'Your last ship is gone. They win \u2014 print your scoresheet.', 'bad');
+    }
+  }
+  $('inInput').value = ''; updateReads($('inInput'), $('inReads'));
+  drawAcross();
+};
+$('btnAcrossQuit').onclick = function () {
+  if (!confirm('End this match and go to the scoresheet?')) return;
+  showAcrossResult();
+};
+$('outInput').onkeydown = function (ev) {
+  if (ev.key === 'Enter') { ev.preventDefault(); $('btnOutCheck').click(); }
+};
+$('inInput').onkeydown = function (ev) {
+  if (ev.key === 'Enter') { ev.preventDefault(); $('btnInCheck').click(); }
+};
+
+/* ==================================================================
+   PART 11 -- DRILL
+   ================================================================== */
+
+function startDrill() {
+  UI.D = { asked:0, right:0, streak:0, best:0, missed:[], current:null };
+  show('scDrill');
+  buildPad($('drillPad'), +$('drillRange').value);
+  nextDrill();
+}
+function nextDrill() {
+  var maxZ = +$('drillRange').value;
+  var pool = elementsUpTo(maxZ);
+  var el = pool[Math.floor(Math.random() * pool.length)];
+  UI.D.current = el;
+  $('drillSym').textContent = el.sym;
+  $('drillName').textContent = el.name;
+  $('drillZ').textContent = 'Z = ' + el.z + ' \u00b7 period ' + el.period +
+    (el.group ? ', group ' + el.group : ', f block');
+  $('drillInput').value = '';
+  updateReads($('drillInput'), $('drillReads'));
+  var form = $('drillForm').value;
+  $('drillSub').textContent = form === 'noble' ? 'Noble-gas shorthand'
+    : (form === 'full' ? 'Complete configuration' : 'Complete or noble-gas');
+  setMsg('drillMsg', '');
+  drawDrill();
+  $('drillInput').focus();
+}
+function drawDrill() {
+  var D = UI.D;
+  $('drillScore').innerHTML = [['asked', D.asked], ['right', D.right],
+    ['streak', D.streak], ['best streak', D.best],
+    ['accuracy', D.asked ? Math.round(100 * D.right / D.asked) + '%' : '\u2014']]
+    .map(function (p) { return '<span>' + p[0] + ' <b>' + p[1] + '</b></span>'; }).join('');
+  $('drillMeta').textContent = rangeLabel(+$('drillRange').value);
+  if (!D.missed.length) {
+    $('drillMissed').innerHTML = '<div class="callempty">Nothing missed yet.</div>';
+    return;
+  }
+  $('drillMissed').innerHTML = '<table class="calls-t"><thead><tr><th>Element</th>' +
+    '<th>Answer</th></tr></thead><tbody>' + D.missed.slice().reverse().map(function (m) {
+      return '<tr><td class="el">' + esc(m.sym) + ' <span class="faint">' + esc(m.name) +
+        '</span></td><td class="call">' + esc(m.answer) + '</td></tr>';
+    }).join('') + '</tbody></table>';
+}
+$('btnDrillGo').onclick = function () {
+  var D = UI.D;
+  if (!D || !D.current) return;
+  var text = $('drillInput').value.trim();
+  if (!text) { setMsg('drillMsg', 'Write the configuration first.', 'bad'); return; }
+  var el = D.current;
+  var c = checkConfirmation(text, el.z, $('drillForm').value);
+  D.asked++;
+  if (c.ok) {
+    D.right++; D.streak++;
+    if (D.streak > D.best) D.best = D.streak;
+    setMsg('drillMsg', 'Correct.' + (c.predicted
+      ? ' That is the Aufbau prediction; the measured configuration is ' + el.noble + '.'
+      : ''), 'good');
+    setTimeout(nextDrill, c.predicted ? 1800 : 650);
+  } else {
+    D.streak = 0;
+    D.missed.push({ sym:el.sym, name:el.name, answer:el.noble });
+    setMsg('drillMsg', c.error + '  ' + el.name + ' is ' + el.full + ' = ' + el.noble, 'bad');
+  }
+  drawDrill();
+};
+$('btnDrillSkip').onclick = function () {
+  var D = UI.D, el = D.current;
+  D.asked++; D.streak = 0;
+  D.missed.push({ sym:el.sym, name:el.name, answer:el.noble });
+  setMsg('drillMsg', el.name + ' is ' + el.full + ' = ' + el.noble, 'warn');
+  drawDrill();
+  setTimeout(nextDrill, 1400);
+};
+$('btnDrillQuit').onclick = function () { show('scHome'); };
+$('drillInput').onkeydown = function (ev) {
+  if (ev.key === 'Enter') { ev.preventDefault(); $('btnDrillGo').click(); }
+};
+$('drillRange').onchange = function () {
+  buildPad($('drillPad'), +this.value);
+  nextDrill();
+};
+$('drillForm').onchange = nextDrill;
+
+/* ==================================================================
+   PART 12 -- RESULT AND SCORESHEET
+   ================================================================== */
+
+function showResult() {
+  var G = UI.G;
+  var vi = G.humanIndex != null ? G.humanIndex : 0;
+  var me = G.players[vi], op = G.players[other(vi)];
+  var won = G.winner === vi;
+
+  $('overTitle').textContent = G.winner == null ? 'Match ended.'
+    : (won ? 'Board cleared.' : op.name + ' cleared the board.');
+  $('overSub').textContent = G.winner == null
+    ? 'Scoresheet below.'
+    : (won ? 'Every hit confirmed in notation.'
+           : 'Check the call sheet for the configurations that got away.');
+  $('overWho').textContent = me.name + ' \u2014 scoresheet';
+  $('overMeta').textContent = boardLabel(G.settings.maxZ) + ' \u00b7 vs ' + op.name;
+  $('overStats').innerHTML = statLine(me.stats);
+  renderCallSheet($('overCalls'), me.calls, 'all', null);
+
+  var mine = {};
+  me.fleet.forEach(function (s) {
+    s.cells.forEach(function (z) { mine[z] = s.sunk ? 'sunk' : 'ship'; }); });
+  Object.keys(me.incoming).forEach(function (z) {
+    if (me.incoming[z] === 'miss') mine[z] = 'miss';
+    if (me.incoming[z] === 'hit' && mine[z] !== 'sunk') mine[z] = 'hit';
+    if (me.incoming[z] === 'unconfirmed') mine[z] = 'unconfirmed';
+  });
+  renderTable($('overMine'), { maxZ:G.settings.maxZ, states:mine,
+    hulls: me.fleet.map(function (s) {
+      return { cells:s.cells, cls:s.sunk ? 'sunkhull' : '' }; }) });
+
+  var theirs = {};
+  op.fleet.forEach(function (s) {
+    s.cells.forEach(function (z) { theirs[z] = s.sunk ? 'sunk' : 'ship'; }); });
+  Object.keys(op.incoming).forEach(function (z) {
+    if (op.incoming[z] === 'miss') theirs[z] = 'miss';
+    if (op.incoming[z] === 'hit' && theirs[z] !== 'sunk') theirs[z] = 'hit';
+    if (op.incoming[z] === 'unconfirmed') theirs[z] = 'unconfirmed';
+  });
+  renderTable($('overTheirs'), { maxZ:G.settings.maxZ, states:theirs,
+    hulls: op.fleet.map(function (s) {
+      return { cells:s.cells, cls:s.sunk ? 'sunkhull' : '' }; }) });
+
+  show('scOver');
+}
+
+function showAcrossResult() {
+  var A = UI.A, tpl = currentTemplate();
+  var lost = A.fleet.every(function (s) { return s.sunk; });
+  var won = A.sunkDealt >= tpl.length;
+  $('overTitle').textContent = won ? 'Board cleared.'
+    : (lost ? 'Your fleet is gone.' : 'Match ended.');
+  $('overSub').textContent = 'Scoresheet below. Your partner prints their own.';
+  $('overWho').textContent = A.name + ' \u2014 scoresheet';
+  $('overMeta').textContent = boardLabel(UI.settings.maxZ) + ' \u00b7 calls out loud';
+  $('overStats').innerHTML = statLine(A.stats);
+  renderCallSheet($('overCalls'), A.calls, 'all', null);
+
+  var mine = {};
+  A.fleet.forEach(function (s) {
+    s.cells.forEach(function (z) { mine[z] = s.sunk ? 'sunk' : 'ship'; }); });
+  Object.keys(A.incoming).forEach(function (z) {
+    if (A.incoming[z] === 'miss') mine[z] = 'miss';
+    if (A.incoming[z] === 'hit' && mine[z] !== 'sunk') mine[z] = 'hit';
+  });
+  renderTable($('overMine'), { maxZ:UI.settings.maxZ, states:mine,
+    hulls: A.fleet.map(function (s) {
+      return { cells:s.cells, cls:s.sunk ? 'sunkhull' : '' }; }) });
+  renderTable($('overTheirs'), { maxZ:UI.settings.maxZ, states:A.outShots });
+  show('scOver');
+}
+
+$('btnPrint').onclick = function () { window.print(); };
+$('btnOverHome').onclick = function () { show('scHome'); };
+$('btnAgain').onclick = function () {
+  if (UI.mode === 'across') startAcrossSetup();
+  else if (UI.mode === 'drill') startDrill();
+  else startMatch([$('optName1').value.trim(), $('optName2').value.trim()]);
+};
+
+/* ==================================================================
+   PART 13 -- HOME AND SETUP WIRING
+   ================================================================== */
+
+drawLines($('heroLines'));
+drawLines($('overLines'));
+UI.settings = defaultSettings();
+
+Array.prototype.forEach.call(document.querySelectorAll('.modecard'), function (b) {
+  b.onclick = function () {
+    UI.mode = b.dataset.mode;
+    if (UI.mode === 'drill') { startDrill(); return; }
+    openSetup();
+  };
+});
+
+function openSetup() {
+  var s = UI.settings;
+  $('optBoard').value = String(s.maxZ);
+  $('optFleet').value = s.fleetChoice;
+  $('optConfirm').value = s.confirmMode;
+  $('optDiff').value = s.difficulty;
+  $('optExtra').checked = s.extraShot;
+  $('optBlind').checked = s.blind;
+  $('optSkipConfirm').checked = s.skipConfirm;
+
+  var titles = {
+    solo:  ['Play the computer', 'Set the board, then place your fleet.'],
+    pass:  ['Two players, one device', 'Both fleets get placed on this device, one at a time, behind a cover screen.'],
+    across:['Two devices, calls out loud', 'Both partners open this file on their own device and pick the same settings. Then you call across the table.']
+  };
+  $('setupTitle').textContent = titles[UI.mode][0];
+  $('setupSub').textContent = titles[UI.mode][1];
+  $('wrapDiff').classList.toggle('hidden', UI.mode !== 'solo');
+  $('wrapName2').classList.toggle('hidden', UI.mode !== 'pass');
+  $('lblName1').textContent = UI.mode === 'pass' ? 'Player 1' : 'Your name';
+  if (UI.mode === 'across') {
+    $('setupMsg').className = 'msg warn';
+    $('setupMsg').textContent = 'Both devices must use the same board, fleet, and rules, ' +
+      'or the two boards will not match.';
+  } else {
+    setMsg('setupMsg', '');
+  }
+  boardNote();
+  show('scSetup');
+}
+
+function boardNote() {
+  var maxZ = +$('optBoard').value;
+  var choice = $('optFleet').value;
+  var name = choice === 'auto' ? (maxZ > 54 ? 'full' : 'standard') : choice;
+  var ships = FLEETS[name];
+  var covered = ships.reduce(function (t, f) { return t + f.size; }, 0);
+  var foot = footnoteRows(maxZ);
+  $('boardNote').textContent = maxZ + ' squares, ' + ships.length + ' ships covering ' +
+    covered + ' of them (' + Math.round(100 * covered / maxZ) + '%). ' +
+    (foot.f4 ? 'The f block sits in ' + (foot.f5 ? 'two rows' : 'one row') +
+      ' below the table.' : 'No f block on this board.');
+}
+$('optBoard').onchange = boardNote;
+$('optFleet').onchange = boardNote;
+
+$('btnSetupGo').onclick = function () {
+  var s = UI.settings;
+  s.maxZ = +$('optBoard').value;
+  s.fleetChoice = $('optFleet').value;
+  s.confirmMode = $('optConfirm').value;
+  s.difficulty = $('optDiff').value;
+  s.extraShot = $('optExtra').checked;
+  s.blind = $('optBlind').checked;
+  s.skipConfirm = $('optSkipConfirm').checked;
+  store('settings', s);
+
+  if (!$('optName1').value.trim()) {
+    setMsg('setupMsg', 'Put a name in so the scoresheet has one.', 'bad');
+    return;
+  }
+  if (UI.mode === 'pass' && !$('optName2').value.trim()) {
+    setMsg('setupMsg', 'Both players need a name.', 'bad');
+    return;
+  }
+  setMsg('setupMsg', '');
+  if (UI.mode === 'across') startAcrossSetup();
+  else startMatch([$('optName1').value.trim(), $('optName2').value.trim()]);
+};
+$('btnSetupBack').onclick = function () { show('scHome'); };
+$('btnHowTo').onclick = function () { show('scNotes'); };
+$('btnNotesBack').onclick = function () { show('scHome'); };
+
+wirePad($('firePad'), $('fireInput'), $('fireReads'));
+wirePad($('drillPad'), $('drillInput'), $('drillReads'));
+$('outInput').oninput = function () { updateReads($('outInput'), $('outReads')); };
+$('inInput').oninput = function () { updateReads($('inInput'), $('inReads')); };
+
+$('barMeta').innerHTML = '<span class="eyebrow">runs offline</span>' +
+  '<span class="eyebrow">no accounts</span>';
+
+show('scHome');
+</script>
+</body>
+</html>
